@@ -145,7 +145,7 @@ const D = /*__DATA__*/null;
   // 카드 ① 그날 선물 등락률(전일 클로즈 → 이번 클로즈), ②③ 그 등락률과 15:30·20:00 등락률의 차이 (BH 요청)
   const C = D.settle ? { pct: D.settle.base_pct, price: D.settle.price, kst: D.settle.kst, name: '클로즈' }
                      : { pct: D.last.base_pct, price: D.last.price, kst: D.last.kst, name: '마감' };
-  const pp = v => (v > 0.0049 ? '+' : v < -0.0049 ? '−' : '±') + Math.abs(v).toFixed(2) + '%p';
+  const pp = v => (v > 0.0049 ? '+' : v < -0.0049 ? '−' : '±') + Math.abs(v).toFixed(2) + '%';
   const dayCard = `
     <div class="card num">
       <div class="lbl">나스닥100 선물 등락률</div>
@@ -159,7 +159,6 @@ const D = /*__DATA__*/null;
     <div class="card num">
       <div class="lbl">${r.time} ${esc(r.short)} 이후</div>
       <div class="pct ${cls(gap)}">${pp(gap)}</div>
-      <div class="pt ${cls(C.price - r.price)}">${sgn(C.price - r.price)} 포인트</div>
       <div class="sub">${r.time} 등락률 ${sgn(r.pct)}% → ${C.name} 등락률 ${sgn(C.pct)}%</div>
       ${r.note ? `<div class="warn">${esc(r.note)}</div>` : ''}
     </div>`;
@@ -176,7 +175,7 @@ const D = /*__DATA__*/null;
     <tr><th>마감</th><td>한국시간 ${D.last.kst} 봉 종가 <b>${f2(D.last.price)}</b> · ${esc(D.base.name)} 대비 ${sgn(D.last.base_pct)}%</td></tr>
     <tr><th>시간</th><td>모두 한국시간. 미국 시간은 서머타임을 자동 반영해요.</td></tr>`;
 
-  $('basenote').innerHTML = `<b>% = ${esc(D.base.name)}(한국시간 ${D.base.kst_full}) 대비</b> · %p = 그날 등락률과 그 시각 등락률의 차이 (그 시각 이후 더 움직인 만큼)`;
+  $('basenote').innerHTML = `<b>% = ${esc(D.base.name)}(한국시간 ${D.base.kst_full}) 대비</b> · 2·3번 카드 = 그날 등락률 − 그 시각 등락률 (그 시각 이후 더 움직인 만큼)`;
 
   // 휴장·단축 거래일 주의
   const extra = [];
