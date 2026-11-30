@@ -1,0 +1,32 @@
+{
+  "_설명": "바꾸고 싶은 값은 여기만 고치면 돼요. 시간은 모두 24시간제 'HH:MM'.",
+
+  "site_name": "BH 투자 연구소",
+  "page_title": "나스닥100 선물 아침 차트",
+  "site_url": "https://nasdaq-f.vercel.app",
+
+  "ticker": "NQ=F",
+  "ticker_name": "나스닥100 선물",
+
+  "references_kst": [
+    { "time": "15:30", "label": "KRX 정규장 마감", "short": "한국장 마감" },
+    { "time": "20:00", "label": "NXT 마감", "short": "NXT 마감" }
+  ],
+
+  "chart_start_kst": "15:00",
+  "futures_close_et": "17:00",
+  "us_regular_session_et": ["09:30", "16:00"],
+
+  "kr_timezone": "Asia/Seoul",
+  "us_timezone": "America/New_York",
+
+  "colors": {
+    "up": "#e0313b",
+    "down": "#2563d9"
+  },
+
+  "fetch_retry": {
+    "times": 4,
+    "wait_seconds": 120
+  }
+}

@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__PAGE_TITLE__ · __SITE_NAME__</title>
+<meta name="description" content="매일 아침, 어젯밤 나스닥100 선물이 한국장 마감(15:30)·NXT 마감(20:00)보다 얼마나 움직였는지 보여 드려요.">
+<meta property="og:title" content="__PAGE_TITLE__ · __SITE_NAME__">
+<meta property="og:description" content="한국장 마감·NXT 마감 이후 나스닥100 선물 등락">
+<meta property="og:image" content="__SITE_URL__/chart.png">
+<meta name="robots" content="noindex">
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --line:#e4e7ed; --ink:#1b2130; --sub:#636b7c; --faint:#9aa1af;
+    --up:#e0313b; --down:#2563d9; --flat:#636b7c; --soft:#f0f2f6; --note:#fbf6e9; --note-ink:#6b5518;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.6;word-break:keep-all}
+  .wrap{max-width:920px;margin:0 auto;padding:28px 18px 56px}
+  header .brand{font-size:13px;font-weight:700;color:var(--sub);letter-spacing:.02em}
+  header h1{font-size:26px;line-height:1.3;margin:4px 0 6px;letter-spacing:-.01em}
+  header .meta{font-size:14px;color:var(--sub)}
+  section{margin-top:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+  h2{font-size:17px;margin:0 0 10px}
+  .notice{background:var(--note);color:var(--note-ink);border-radius:12px;padding:12px 16px;font-size:14.5px;margin-top:10px}
+  .notice b{font-weight:700}
+  .verdict .chip{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:3px 11px;background:var(--soft);color:var(--sub)}
+  .verdict .chip.up{background:#fdecee;color:var(--up)}
+  .verdict .chip.down{background:#eaf0fd;color:var(--down)}
+  .verdict p{font-size:20px;font-weight:700;line-height:1.5;margin:10px 0 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .num .lbl{font-size:14px;color:var(--sub);font-weight:600}
+  .num .pct{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin-top:6px}
+  .num .pt{font-size:16px;font-weight:700;margin-top:2px}
+  .num dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:14px 0 0;font-size:14px}
+  .num dt{color:var(--sub)} .num dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+  .num .warn{font-size:13px;color:var(--note-ink);background:var(--note);border-radius:8px;padding:6px 10px;margin-top:10px}
+  .up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--flat)}
+  .chartbox{position:relative;height:400px;margin-top:6px}
+  #chart{position:absolute;inset:0}
+  #overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+  .vline{position:absolute;top:0;bottom:28px;border-left:1.5px dashed #1b2130;opacity:.75}
+  .vlabel{position:absolute;top:4px;font-size:12px;font-weight:700;background:rgba(255,255,255,.92);padding:1px 6px;border-radius:6px;white-space:nowrap}
+  .vlabel.l{transform:translateX(-100%)}
+  .band{position:absolute;top:0;bottom:28px;background:rgba(120,130,150,.08)}
+  .blabel{position:absolute;bottom:32px;font-size:11px;color:var(--faint);white-space:nowrap;padding-left:4px}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--sub);margin-top:10px}
+  .legend i{display:inline-block;vertical-align:middle;margin-right:6px}
+  .lg-dash{width:16px;border-top:1.5px dashed var(--ink)}
+  .lg-band{width:14px;height:10px;background:rgba(120,130,150,.18);border-radius:2px}
+  .lg-up,.lg-dn{width:8px;height:12px;border-radius:2px}
+  .lg-up{background:var(--up)} .lg-dn{background:var(--down)}
+  ul.easy{margin:0;padding-left:20px} ul.easy li{margin:6px 0}
+  table.basis{width:100%;border-collapse:collapse;font-size:14px}
+  table.basis th,table.basis td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  table.basis th{color:var(--sub);font-weight:600;white-space:nowrap;width:30%}
+  .share{background:#1b2130;color:#fff;border:none}
+  .share .s-brand{font-size:12.5px;opacity:.7;font-weight:700}
+  .share .s-title{font-size:18px;font-weight:800;margin:4px 0 12px}
+  .share .s-row{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-top:1px solid rgba(255,255,255,.12)}
+  .share .s-row span:first-child{opacity:.8;font-size:14px}
+  .share .s-row b{font-size:20px}
+  .share .s-up{color:#ff7a80} .share .s-down{color:#7fa8ff} .share .s-flat{color:#c9ced8}
+  .share .s-foot{font-size:12px;opacity:.6;margin-top:10px}
+  .btn{margin-top:12px;font:inherit;font-size:14px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:9px 14px;cursor:pointer}
+  footer{font-size:12.5px;color:var(--faint);margin-top:26px;line-height:1.7}
+  footer a{color:var(--sub)}
+  @media (max-width:640px){
+    .wrap{padding:20px 12px 44px}
+    header h1{font-size:22px}
+    .card{padding:16px}
+    .grid2{grid-template-columns:1fr;gap:10px}
+    .num .pct{font-size:30px}
+    .verdict p{font-size:17.5px}
+    .chartbox{height:320px}
+    .vlabel{font-size:11px}
+    table.basis th{width:34%}
+    .share .s-row b small{display:block;text-align:right;font-size:12px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">__SITE_NAME__</div>
+    <h1>__PAGE_TITLE__</h1>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <div id="notices"></div>
+
+  <section class="card verdict">
+    <span class="chip" id="chip"></span>
+    <p id="conclusion"></p>
+  </section>
+
+  <section class="grid2" id="nums"></section>
+
+  <section class="card">
+    <h2>어젯밤 1분봉 (한국시간)</h2>
+    <div class="chartbox"><div id="chart"></div><div id="overlay"></div></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="card">
+    <h2>쉽게 말하면</h2>
+    <ul class="easy" id="easy"></ul>
+  </section>
+
+  <section class="card">
+    <h2>무엇과 비교했나요</h2>
+    <table class="basis" id="basis"></table>
+  </section>
+
+  <section class="card">
+    <h2>주의할 점</h2>
+    <ul class="easy">
+      <li><b>선물 ≠ 지수.</b> 나스닥100 <em>선물</em>(NQ=F)은 나스닥100 지수를 미리 사고파는 계약이라, 지수와 값·움직임이 조금 달라요.</li>
+      <li><b>야후 1분봉은 약 10분 늦게</b> 들어오고, 거래가 뜸한 시간이나 휴장 무렵에는 <b>빈 봉</b>이 생길 수 있어요. 기준 시각 봉이 비면 바로 앞 봉 값을 쓰고 카드에 적어 둬요.</li>
+      <li>선물 마감은 미국 동부 17:00(한국 겨울 07:00 · 여름 06:00)이에요. 서머타임은 자동으로 맞춰요.</li>
+      <li>코스피·코스닥은 환율, 반도체 업황, 국내 소식 등 다른 요인도 함께 받아요. 이 숫자는 <b>분위기 참고용</b>이지 투자 권유가 아니에요.</li>
+    </ul>
+  </section>
+
+  <section class="card share" id="share"></section>
+  <button class="btn" id="copy">단톡방용 글 복사</button>
+
+  <footer id="foot"></footer>
+</div>
+
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script>
+const D = /*__DATA__*/null;
+(function(){
+  const KST_OFF = 9*3600;
+  const $ = id => document.getElementById(id);
+  const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : 'flat';
+  const f2 = v => v.toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + f2(Math.abs(v));
+  const upDn = v => v > 0 ? '올랐어요' : v < 0 ? '내렸어요' : '그대로였어요';
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  if (!D) { $('conclusion').textContent = '데이터가 아직 없어요.'; return; }
+  document.documentElement.style.setProperty('--up', D.colors.up);
+  document.documentElement.style.setProperty('--down', D.colors.down);
+
+  $('meta').textContent = `미국 ${D.us_date_ko} 거래분 · 한국시간 ${D.kst_start.slice(11)}부터 ${D.kst_close_ko}까지 · ${D.dst ? '서머타임' : '겨울 시간'}`;
+  $('notices').innerHTML = D.notices.map(n => `<div class="notice">${esc(n)}</div>`).join('');
+  $('chip').textContent = D.mood_word;
+  $('chip').className = 'chip ' + (D.mood === 'up' ? 'up' : D.mood === 'down' ? 'down' : '');
+  $('conclusion').textContent = D.conclusion;
+
+  $('nums').innerHTML = D.refs.map(r => `
+    <div class="card num">
+      <div class="lbl">${esc(r.label)} ${r.time} 대비</div>
+      <div class="pct ${cls(r.diff)}">${sgn(r.pct)}%</div>
+      <div class="pt ${cls(r.diff)}">${sgn(r.diff)} 포인트</div>
+      <dl>
+        <dt>기준가 (${r.bar_kst} 봉 종가)</dt><dd>${f2(r.price)}</dd>
+        <dt>마감가 (${D.last.kst})</dt><dd>${f2(D.last.price)}</dd>
+      </dl>
+      ${r.note ? `<div class="warn">${esc(r.note)}</div>` : ''}
+    </div>`).join('');
+
+  // 쉬운 해설
+  const easy = [];
+  const r1 = D.refs[0], r2 = D.refs[1];
+  if (r1) easy.push(`<b>${r1.time} 대비 ${sgn(r1.pct)}%</b> — 한국 정규장이 끝난 뒤 미국 쪽에서 생긴 변화예요. 오늘 아침 코스피·코스닥이 <b>어떤 분위기로 시작할지</b> 가늠하는 데 참고해요.`);
+  if (r2) easy.push(`<b>${r2.time} 대비 ${sgn(r2.pct)}%</b> — NXT(대체거래소) 저녁 거래까지 끝난 뒤의 변화예요. NXT 오전 8시 거래나 NXT에서 이미 반영된 부분을 뺀 <b>남은 변화</b>를 볼 때 참고해요.`);
+  if (D.segments.length >= 2) {
+    const a = D.segments[0], b = D.segments[1];
+    easy.push(`나눠 보면 ${a.from}→${a.to} 사이에 ${sgn(a.pct)}%, 그 뒤 ${b.to}까지 ${sgn(b.pct)}% 움직였어요.`);
+  }
+  easy.push(`밤사이 가장 높았던 값은 ${f2(D.high.price)}(한국 ${D.high.kst}), 가장 낮았던 값은 ${f2(D.low.price)}(한국 ${D.low.kst})이에요.`);
+  easy.push(`나스닥 정규장은 한국시간 ${D.regular.open_kst}~${D.regular.close_kst}이었고, 선물은 ${D.last.kst}에 ${f2(D.last.price)}로 끝났어요.`);
+  $('easy').innerHTML = easy.map(x => `<li>${x}</li>`).join('');
+
+  $('basis').innerHTML = `
+    <tr><th>종목</th><td>${esc(D.ticker_name)} (야후 코드 ${esc(D.ticker)}) · 1분봉</td></tr>
+    ${D.refs.map(r => `<tr><th>기준 ${r.time}</th><td>${esc(r.label)} 시각 — 한국시간 ${r.time} 1분봉 종가 <b>${f2(r.price)}</b>${r.used !== 'exact' ? ` <span class="flat">(실제로 쓴 봉: ${r.bar_kst})</span>` : ''}</td></tr>`).join('')}
+    <tr><th>비교 대상</th><td>선물 그날 마감가 — 한국시간 ${D.last.kst} 봉 종가 <b>${f2(D.last.price)}</b></td></tr>
+    <tr><th>계산</th><td>(마감가 − 기준가) ÷ 기준가 × 100</td></tr>
+    <tr><th>시간</th><td>모두 한국시간. 미국 시간은 서머타임을 자동 반영해요.</td></tr>`;
+
+  // 자랑 카드
+  const shortDay = D.us_date_ko.replace(/^(\d+)월 (\d+)일/, '$1/$2');
+  $('share').innerHTML = `
+    <div class="s-brand">${esc(D.site_name)}</div>
+    <div class="s-title">${esc(D.ticker_name)} · ${shortDay} 거래분 · ${esc(D.mood_word)}</div>
+    ${D.refs.map(r => `<div class="s-row"><span>${esc(r.short)}(${r.time}) 대비</span><b class="s-${cls(r.diff)}">${sgn(r.pct)}% <small>(${sgn(r.diff)}pt)</small></b></div>`).join('')}
+    <div class="s-row"><span>마감가 (${D.last.kst})</span><b>${f2(D.last.price)}</b></div>
+    <div class="s-foot">${esc(D.site_url.replace(/^https?:\/\//,''))} · 매일 아침 7시 10분 업데이트</div>`;
+  const shareText = [`📊 ${D.ticker_name} (${shortDay} 거래분) — ${D.mood_word}`,
+    ...D.refs.map(r => `• ${r.short}(${r.time}) 대비 ${sgn(r.pct)}% (${sgn(r.diff)}pt)`),
+    `• 마감가 ${f2(D.last.price)} (${D.last.kst})`, `— ${D.site_name} ${D.site_url}`].join('\n');
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(shareText); $('copy').textContent = '복사했어요 ✓'; }
+    catch(e){ prompt('아래 글을 복사하세요', shareText); }
+  };
+
+  $('foot').innerHTML = `데이터: Yahoo Finance ${esc(D.ticker)} 1분봉 (약 10분 지연) · 봉 ${D.bar_count}개 · 만든 시각 ${D.generated_kst} (한국시간)<br>
+    차트: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> (Apache-2.0)<br>
+    © ${esc(D.site_name)} · 투자 권유가 아닌 참고 자료예요.`;
+
+  // 차트
+  const LC = window.LightweightCharts;
+  const el = $('chart');
+  const chart = LC.createChart(el, {
+    autoSize: true,
+    layout: { background: { color: '#ffffff' }, textColor: '#636b7c', fontSize: 12,
+              fontFamily: getComputedStyle(document.body).fontFamily },
+    grid: { vertLines: { color: '#f0f2f6' }, horzLines: { color: '#f0f2f6' } },
+    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.06 } },
+    timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4, minBarSpacing: 0.1 },
+    crosshair: { mode: 0 },
+    localization: { locale: 'ko-KR', priceFormatter: p => f2(p) },
+  });
+  const series = chart.addSeries(LC.CandlestickSeries, {
+    upColor: D.colors.up, downColor: D.colors.down, borderVisible: false,
+    wickUpColor: D.colors.up, wickDownColor: D.colors.down,
+  });
+  const times = D.bars.map(b => b[0]);
+  series.setData(D.bars.map(b => ({ time: b[0] + KST_OFF, open: b[1], high: b[2], low: b[3], close: b[4] })));
+  D.refs.forEach(r => series.createPriceLine({ price: r.price, color: '#1b2130', lineWidth: 1, lineStyle: 2,
+    axisLabelVisible: true, title: r.time }));
+  chart.timeScale().fitContent();
+
+  // 시각(UTC 초) → 화면 x 좌표. 봉이 없는 시각은 앞뒤 봉 사이를 나눠서 구함.
+  function xOf(ts) {
+    const ts2 = chart.timeScale();
+    let lo = 0, hi = times.length - 1;
+    if (ts <= times[0]) return ts2.timeToCoordinate(times[0] + KST_OFF) - (times[0] - ts) / 60 * barW();
+    if (ts >= times[hi]) return ts2.timeToCoordinate(times[hi] + KST_OFF) + (ts - times[hi]) / 60 * barW();
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; (times[m] <= ts ? lo = m : hi = m); }
+    const xa = ts2.timeToCoordinate(times[lo] + KST_OFF), xb = ts2.timeToCoordinate(times[hi] + KST_OFF);
+    if (xa == null || xb == null) return null;
+    return xa + (xb - xa) * (ts - times[lo]) / (times[hi] - times[lo]);
+  }
+  function barW() {
+    const r = chart.timeScale().getVisibleLogicalRange();
+    return r ? chart.timeScale().width() / (r.to - r.from) : 1;
+  }
+  function draw() {
+    const ov = $('overlay'), w = chart.timeScale().width();
+    let h = '';
+    const a = Math.max(0, xOf(D.regular.open_ts) ?? 0), b = Math.min(w, xOf(D.regular.close_ts) ?? w);
+    if (b > a) h += `<div class="band" style="left:${a}px;width:${b - a}px"></div>
+      <div class="blabel" style="left:${a}px">나스닥 정규장 ${D.regular.open_kst}~${D.regular.close_kst}</div>`;
+    const narrow = w < 480;
+    D.refs.forEach((r, i) => {
+      const x = xOf(r.target_ts);
+      if (x == null || x < 0 || x > w) return;
+      const flip = x > w - 120;
+      h += `<div class="vline" style="left:${x}px"></div>
+        <div class="vlabel ${cls(r.diff)}${flip ? ' l' : ''}" style="left:${flip ? x - 3 : x + 3}px;top:${4 + i * 22}px">${r.time}${narrow ? '' : ' ' + esc(r.short)} ${sgn(r.pct)}%</div>`;
+    });
+    ov.innerHTML = h;
+  }
+  chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(draw));
+  let lastW = 0;
+  new ResizeObserver(() => { const w = el.clientWidth; if (w && w !== lastW) { lastW = w; chart.timeScale().fitContent(); } requestAnimationFrame(draw); }).observe(el);
+  setTimeout(draw, 0);
+
+  $('legend').innerHTML = `
+    <span><i class="lg-up"></i>상승 봉</span><span><i class="lg-dn"></i>하락 봉</span>
+    <span><i class="lg-dash"></i>기준 시각(${D.refs.map(r => r.time).join(' · ')}) · 기준가 점선</span>
+    <span><i class="lg-band"></i>나스닥 정규장</span>`;
+})();
+</script>
+</body>
+</html>

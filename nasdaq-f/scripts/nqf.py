@@ -1,0 +1,255 @@
+"""나스닥100 선물 아침 차트 — 핵심 계산.
+
+- 거래일 판단 (서머타임은 zoneinfo가 자동 처리)
+- 야후 1분봉 받기 (yfinance)
+- 기준 시각(15:30, 20:00 등) 기준가와 마감가 비교
+설정값은 모두 my-settings.json 에서 읽는다.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+
+ROOT = Path(__file__).resolve().parent.parent
+UTC = timezone.utc
+WEEKDAY_KO = "월화수목금토일"
+
+HOLIDAY_KO = {
+    "New Year's Day": "새해 첫날",
+    "Martin Luther King Jr. Day": "마틴 루터 킹 데이",
+    "Washington's Birthday": "대통령의 날",
+    "Good Friday": "성금요일",
+    "Memorial Day": "메모리얼 데이",
+    "Juneteenth National Independence Day": "준틴스(노예해방 기념일)",
+    "Independence Day": "독립기념일",
+    "Labor Day": "노동절",
+    "Thanksgiving Day": "추수감사절",
+    "Christmas Day": "크리스마스",
+}
+
+
+def load_settings() -> dict:
+    with open(ROOT / "my-settings.json", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def hm(text: str) -> time:
+    h, m = text.split(":")
+    return time(int(h), int(m))
+
+
+@dataclass
+class Zones:
+    kr: ZoneInfo
+    us: ZoneInfo
+
+    @classmethod
+    def from_settings(cls, s: dict) -> "Zones":
+        return cls(ZoneInfo(s["kr_timezone"]), ZoneInfo(s["us_timezone"]))
+
+
+def at(d: date, hhmm: str, tz: ZoneInfo) -> datetime:
+    """d 날짜의 hh:mm (tz 기준) → UTC 시각."""
+    return datetime.combine(d, hm(hhmm), tzinfo=tz).astimezone(UTC)
+
+
+def session_close_utc(us_date: date, s: dict, z: Zones) -> datetime:
+    return at(us_date, s["futures_close_et"], z.us)
+
+
+def latest_finished_session(now_utc: datetime, s: dict, z: Zones) -> date:
+    """지금 기준으로 가장 최근에 '마감까지 끝난' 미국 평일 거래일."""
+    d = now_utc.astimezone(z.us).date()
+    for _ in range(10):
+        if d.weekday() < 5 and session_close_utc(d, s, z) <= now_utc:
+            return d
+        d -= timedelta(days=1)
+    raise RuntimeError("최근 거래일을 찾지 못했어요")
+
+
+def previous_weekday(d: date) -> date:
+    d -= timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+def us_holiday_name(d: date) -> str | None:
+    try:
+        import holidays
+
+        name = holidays.financial_holidays("NYSE", years=d.year).get(d)
+    except Exception:
+        return None
+    if not name:
+        return None
+    return HOLIDAY_KO.get(name, name)
+
+
+def fetch_bars(ticker: str, start_utc: datetime, end_utc: datetime) -> pd.DataFrame:
+    """야후 1분봉. 인덱스는 UTC, 열은 open/high/low/close/volume. [start, end) 범위."""
+    import yfinance as yf
+
+    df = yf.Ticker(ticker).history(
+        start=start_utc - timedelta(minutes=5),
+        end=end_utc + timedelta(minutes=2),
+        interval="1m",
+        prepost=True,
+        auto_adjust=False,
+        actions=False,
+    )
+    if df is None or df.empty:
+        return pd.DataFrame(columns=["open", "high", "low", "close", "volume"])
+    df = df.rename(columns=str.lower)[["open", "high", "low", "close", "volume"]]
+    df.index = pd.to_datetime(df.index).tz_convert("UTC")
+    df = df[(df.index >= start_utc) & (df.index < end_utc)]
+    df = df.dropna(subset=["open", "high", "low", "close"])
+    return df.sort_index()
+
+
+def kfmt(dt_utc: datetime, z: Zones, fmt: str = "%H:%M") -> str:
+    return dt_utc.astimezone(z.kr).strftime(fmt)
+
+
+def josa(word: str, with_batchim: str, without: str) -> str:
+    """받침 유무에 맞는 조사 (예: 선물+은, 지수+는)."""
+    ch = word.strip()[-1]
+    if "가" <= ch <= "힣":
+        return word + (with_batchim if (ord(ch) - 0xAC00) % 28 else without)
+    return word + with_batchim
+
+
+def kdate(d: date) -> str:
+    return f"{d.month}월 {d.day}일({WEEKDAY_KO[d.weekday()]})"
+
+
+def window(bars: pd.DataFrame, us_date: date, s: dict, z: Zones) -> pd.DataFrame:
+    """차트에 그릴 구간: 한국시간 chart_start ~ 선물 마감."""
+    start_utc = at(us_date, s["chart_start_kst"], z.kr)
+    close_utc = session_close_utc(us_date, s, z)
+    return bars[(bars.index >= start_utc) & (bars.index < close_utc)]
+
+
+def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
+                 now_utc: datetime, notices: list[str] | None = None) -> dict:
+    """1분봉과 설정으로 화면·텔레그램에 쓸 숫자를 모두 만든다.
+    all_bars 에는 기준 시각 봉이 비었을 때를 대비해 앞 거래일 봉까지 들어 있다."""
+    notices = list(notices or [])
+    close_utc = session_close_utc(us_date, s, z)
+    start_utc = at(us_date, s["chart_start_kst"], z.kr)
+    bars = window(all_bars, us_date, s, z)
+
+    last_ts = bars.index[-1].to_pydatetime()
+    last = float(bars["close"].iloc[-1])
+    # 정상이라면 마지막 봉은 마감 1분 전(16:59 ET). 30분 넘게 이르면 조기 마감으로 본다.
+    early_close = last_ts < close_utc - timedelta(minutes=30)
+    holiday = us_holiday_name(us_date)
+
+    refs = []
+    for r in s["references_kst"]:
+        target = at(us_date, r["time"], z.kr)
+        before = all_bars[all_bars.index <= target]
+        if before.empty:
+            row_ts, used = bars.index[0], "after"
+            price = float(bars["close"].iloc[0])
+        else:
+            row_ts = before.index[-1]
+            gap = target - row_ts.to_pydatetime()
+            used = "exact" if gap == timedelta(0) else ("previous" if gap <= timedelta(minutes=10) else "stale")
+            price = float(before["close"].iloc[-1])
+        row_ts = row_ts.to_pydatetime()
+        diff = last - price
+        pct = diff / price * 100 if price else 0.0
+        note = ""
+        if used == "previous":
+            note = f"{r['time']} 봉이 비어 있어 바로 앞 {kfmt(row_ts, z)} 봉 종가를 썼어요."
+        elif used == "stale":
+            note = (f"{r['time']} 앞뒤로 야후 1분봉이 비어 있어, 가장 가까운 앞 봉인 "
+                    f"{kfmt(row_ts, z, '%m/%d %H:%M')} 종가를 썼어요. 이 기준은 참고만 하세요.")
+            notices.append(f"{r['label']}({r['time']}) 무렵 야후 1분봉이 비어 있어요. "
+                           f"가장 가까운 앞 봉({kfmt(row_ts, z, '%m/%d %H:%M')}) 값으로 계산했어요.")
+        elif used == "after":
+            note = f"{r['time']} 이전 봉이 없어 첫 봉({kfmt(row_ts, z)}) 종가를 썼어요."
+        refs.append({
+            "time": r["time"], "label": r["label"], "short": r["short"],
+            "target_ts": int(target.timestamp()),
+            "bar_ts": int(row_ts.timestamp()), "bar_kst": kfmt(row_ts, z),
+            "used": used, "note": note,
+            "price": round(price, 2), "diff": round(diff, 2), "pct": round(pct, 2),
+        })
+
+    # 구간별 움직임 (기준1 → 기준2 → 마감)
+    segments = []
+    points = [(f"{r['short']}({r['time']})", r["price"]) for r in refs] + [("마감", last)]
+    for (a_name, a), (b_name, b) in zip(points, points[1:]):
+        segments.append({"from": a_name, "to": b_name, "diff": round(b - a, 2),
+                         "pct": round((b - a) / a * 100 if a else 0, 2)})
+
+    hi_ts = bars["high"].idxmax().to_pydatetime()
+    lo_ts = bars["low"].idxmin().to_pydatetime()
+
+    reg_open = at(us_date, s["us_regular_session_et"][0], z.us)
+    reg_close = at(us_date, s["us_regular_session_et"][1], z.us)
+    dst = bool(datetime.combine(us_date, time(12), tzinfo=z.us).dst())
+
+    if holiday:
+        notices.append(f"이날({us_date.month}/{us_date.day}) 미국 증시는 '{holiday}' 휴장이었어요. "
+                       "선물만 짧게 거래돼서 평소보다 움직임이 작을 수 있어요.")
+    elif early_close:
+        notices.append(f"이날({us_date.month}/{us_date.day})은 미국 단축 거래일이라 선물이 한국시간 {kfmt(last_ts, z)}"
+                       f"(미국 동부 {last_ts.astimezone(z.us):%H:%M})에 일찍 끝났어요.")
+
+    up_n = sum(1 for r in refs if r["diff"] > 0)
+    dn_n = sum(1 for r in refs if r["diff"] < 0)
+    if up_n == len(refs):
+        mood, mood_word = "up", "밤사이 상승"
+    elif dn_n == len(refs):
+        mood, mood_word = "down", "밤사이 하락"
+    elif up_n == 0 and dn_n == 0:
+        mood, mood_word = "flat", "밤사이 보합"
+    else:
+        mood, mood_word = "mixed", "기준에 따라 엇갈림"
+
+    def move(r, last_one: bool) -> str:
+        who = f"{r['short']}({r['time']})"
+        if r["diff"] > 0:
+            return f"{who}보다 {abs(r['pct']):.2f}% " + ("올랐어요" if last_one else "올랐고")
+        if r["diff"] < 0:
+            return f"{who}보다 {abs(r['pct']):.2f}% " + ("내렸어요" if last_one else "내렸고")
+        return f"{who}와 " + ("같았어요" if last_one else "같았고")
+
+    parts = [move(r, i == len(refs) - 1) for i, r in enumerate(refs)]
+    conclusion = josa(s["ticker_name"], "은", "는") + " 밤사이 " + ", ".join(parts) + "."
+
+    close_kst_date = last_ts.astimezone(z.kr).date()
+    bar_rows = [[int(ts.timestamp()), round(float(o), 2), round(float(h), 2), round(float(l), 2), round(float(c), 2)]
+                for ts, o, h, l, c in zip(bars.index, bars["open"], bars["high"], bars["low"], bars["close"])]
+
+    return {
+        "site_name": s["site_name"], "page_title": s["page_title"], "site_url": s["site_url"],
+        "ticker": s["ticker"], "ticker_name": s["ticker_name"], "colors": s["colors"],
+        "us_date": us_date.isoformat(),
+        "us_date_ko": kdate(us_date),
+        "kst_start": start_utc.astimezone(z.kr).strftime("%Y-%m-%d %H:%M"),
+        "kst_close_ko": f"{kdate(close_kst_date)} {kfmt(last_ts, z)}",
+        "dst": dst,
+        "holiday": holiday, "early_close": early_close,
+        "range": {"start_ts": int(start_utc.timestamp()), "close_ts": int(close_utc.timestamp())},
+        "regular": {"open_ts": int(reg_open.timestamp()), "close_ts": int(reg_close.timestamp()),
+                    "open_kst": kfmt(reg_open, z), "close_kst": kfmt(reg_close, z)},
+        "futures_close_kst": kfmt(close_utc, z),
+        "last": {"price": round(last, 2), "ts": int(last_ts.timestamp()), "kst": kfmt(last_ts, z)},
+        "high": {"price": round(float(bars["high"].max()), 2), "kst": kfmt(hi_ts, z)},
+        "low": {"price": round(float(bars["low"].min()), 2), "kst": kfmt(lo_ts, z)},
+        "refs": refs, "segments": segments,
+        "mood": mood, "mood_word": mood_word, "conclusion": conclusion,
+        "notices": notices,
+        "bar_count": len(bars),
+        "generated_kst": now_utc.astimezone(z.kr).strftime("%Y-%m-%d %H:%M"),
+        "bars": bar_rows,
+    }

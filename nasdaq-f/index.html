@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>나스닥100 선물 아침 차트 · BH 투자 연구소</title>
+<meta name="description" content="매일 아침, 어젯밤 나스닥100 선물이 한국장 마감(15:30)·NXT 마감(20:00)보다 얼마나 움직였는지 보여 드려요.">
+<meta property="og:title" content="나스닥100 선물 아침 차트 · BH 투자 연구소">
+<meta property="og:description" content="한국장 마감·NXT 마감 이후 나스닥100 선물 등락">
+<meta property="og:image" content="https://nasdaq-f.vercel.app/chart.png">
+<meta name="robots" content="noindex">
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --line:#e4e7ed; --ink:#1b2130; --sub:#636b7c; --faint:#9aa1af;
+    --up:#e0313b; --down:#2563d9; --flat:#636b7c; --soft:#f0f2f6; --note:#fbf6e9; --note-ink:#6b5518;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.6;word-break:keep-all}
+  .wrap{max-width:920px;margin:0 auto;padding:28px 18px 56px}
+  header .brand{font-size:13px;font-weight:700;color:var(--sub);letter-spacing:.02em}
+  header h1{font-size:26px;line-height:1.3;margin:4px 0 6px;letter-spacing:-.01em}
+  header .meta{font-size:14px;color:var(--sub)}
+  section{margin-top:18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px}
+  h2{font-size:17px;margin:0 0 10px}
+  .notice{background:var(--note);color:var(--note-ink);border-radius:12px;padding:12px 16px;font-size:14.5px;margin-top:10px}
+  .notice b{font-weight:700}
+  .verdict .chip{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:3px 11px;background:var(--soft);color:var(--sub)}
+  .verdict .chip.up{background:#fdecee;color:var(--up)}
+  .verdict .chip.down{background:#eaf0fd;color:var(--down)}
+  .verdict p{font-size:20px;font-weight:700;line-height:1.5;margin:10px 0 0}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .num .lbl{font-size:14px;color:var(--sub);font-weight:600}
+  .num .pct{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin-top:6px}
+  .num .pt{font-size:16px;font-weight:700;margin-top:2px}
+  .num dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:14px 0 0;font-size:14px}
+  .num dt{color:var(--sub)} .num dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+  .num .warn{font-size:13px;color:var(--note-ink);background:var(--note);border-radius:8px;padding:6px 10px;margin-top:10px}
+  .up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--flat)}
+  .chartbox{position:relative;height:400px;margin-top:6px}
+  #chart{position:absolute;inset:0}
+  #overlay{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+  .vline{position:absolute;top:0;bottom:28px;border-left:1.5px dashed #1b2130;opacity:.75}
+  .vlabel{position:absolute;top:4px;font-size:12px;font-weight:700;background:rgba(255,255,255,.92);padding:1px 6px;border-radius:6px;white-space:nowrap}
+  .vlabel.l{transform:translateX(-100%)}
+  .band{position:absolute;top:0;bottom:28px;background:rgba(120,130,150,.08)}
+  .blabel{position:absolute;bottom:32px;font-size:11px;color:var(--faint);white-space:nowrap;padding-left:4px}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--sub);margin-top:10px}
+  .legend i{display:inline-block;vertical-align:middle;margin-right:6px}
+  .lg-dash{width:16px;border-top:1.5px dashed var(--ink)}
+  .lg-band{width:14px;height:10px;background:rgba(120,130,150,.18);border-radius:2px}
+  .lg-up,.lg-dn{width:8px;height:12px;border-radius:2px}
+  .lg-up{background:var(--up)} .lg-dn{background:var(--down)}
+  ul.easy{margin:0;padding-left:20px} ul.easy li{margin:6px 0}
+  table.basis{width:100%;border-collapse:collapse;font-size:14px}
+  table.basis th,table.basis td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  table.basis th{color:var(--sub);font-weight:600;white-space:nowrap;width:30%}
+  .share{background:#1b2130;color:#fff;border:none}
+  .share .s-brand{font-size:12.5px;opacity:.7;font-weight:700}
+  .share .s-title{font-size:18px;font-weight:800;margin:4px 0 12px}
+  .share .s-row{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-top:1px solid rgba(255,255,255,.12)}
+  .share .s-row span:first-child{opacity:.8;font-size:14px}
+  .share .s-row b{font-size:20px}
+  .share .s-up{color:#ff7a80} .share .s-down{color:#7fa8ff} .share .s-flat{color:#c9ced8}
+  .share .s-foot{font-size:12px;opacity:.6;margin-top:10px}
+  .btn{margin-top:12px;font:inherit;font-size:14px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:10px;padding:9px 14px;cursor:pointer}
+  footer{font-size:12.5px;color:var(--faint);margin-top:26px;line-height:1.7}
+  footer a{color:var(--sub)}
+  @media (max-width:640px){
+    .wrap{padding:20px 12px 44px}
+    header h1{font-size:22px}
+    .card{padding:16px}
+    .grid2{grid-template-columns:1fr;gap:10px}
+    .num .pct{font-size:30px}
+    .verdict p{font-size:17.5px}
+    .chartbox{height:320px}
+    .vlabel{font-size:11px}
+    table.basis th{width:34%}
+    .share .s-row b small{display:block;text-align:right;font-size:12px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">BH 투자 연구소</div>
+    <h1>나스닥100 선물 아침 차트</h1>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <div id="notices"></div>
+
+  <section class="card verdict">
+    <span class="chip" id="chip"></span>
+    <p id="conclusion"></p>
+  </section>
+
+  <section class="grid2" id="nums"></section>
+
+  <section class="card">
+    <h2>어젯밤 1분봉 (한국시간)</h2>
+    <div class="chartbox"><div id="chart"></div><div id="overlay"></div></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="card">
+    <h2>쉽게 말하면</h2>
+    <ul class="easy" id="easy"></ul>
+  </section>
+
+  <section class="card">
+    <h2>무엇과 비교했나요</h2>
+    <table class="basis" id="basis"></table>
+  </section>
+
+  <section class="card">
+    <h2>주의할 점</h2>
+    <ul class="easy">
+      <li><b>선물 ≠ 지수.</b> 나스닥100 <em>선물</em>(NQ=F)은 나스닥100 지수를 미리 사고파는 계약이라, 지수와 값·움직임이 조금 달라요.</li>
+      <li><b>야후 1분봉은 약 10분 늦게</b> 들어오고, 거래가 뜸한 시간이나 휴장 무렵에는 <b>빈 봉</b>이 생길 수 있어요. 기준 시각 봉이 비면 바로 앞 봉 값을 쓰고 카드에 적어 둬요.</li>
+      <li>선물 마감은 미국 동부 17:00(한국 겨울 07:00 · 여름 06:00)이에요. 서머타임은 자동으로 맞춰요.</li>
+      <li>코스피·코스닥은 환율, 반도체 업황, 국내 소식 등 다른 요인도 함께 받아요. 이 숫자는 <b>분위기 참고용</b>이지 투자 권유가 아니에요.</li>
+    </ul>
+  </section>
+
+  <section class="card share" id="share"></section>
+  <button class="btn" id="copy">단톡방용 글 복사</button>
+
+  <footer id="foot"></footer>
+</div>
+
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script>
+const D = {"site_name":"BH 투자 연구소","page_title":"나스닥100 선물 아침 차트","site_url":"https://nasdaq-f.vercel.app","ticker":"NQ=F","ticker_name":"나스닥100 선물","colors":{"up":"#e0313b","down":"#2563d9"},"us_date":"2026-11-27","us_date_ko":"11월 27일(금)","kst_start":"2026-11-27 15:00","kst_close_ko":"11월 28일(토) 03:00","dst":false,"holiday":null,"early_close":true,"range":{"start_ts":1795759200,"close_ts":1795816800},"regular":{"open_ts":1795789800,"close_ts":1795813200,"open_kst":"23:30","close_kst":"06:00"},"futures_close_kst":"07:00","last":{"price":26779.0,"ts":1795802400,"kst":"03:00"},"high":{"price":26816.0,"kst":"02:59"},"low":{"price":26208.5,"kst":"00:05"},"refs":[{"time":"15:30","label":"KRX 정규장 마감","short":"한국장 마감","target_ts":1795761000,"bar_ts":1795669080,"bar_kst":"13:58","used":"stale","note":"15:30 앞뒤로 야후 1분봉이 비어 있어, 가장 가까운 앞 봉인 11/26 13:58 종가를 썼어요. 이 기준은 참고만 하세요.","price":26389.75,"diff":389.25,"pct":1.48},{"time":"20:00","label":"NXT 마감","short":"NXT 마감","target_ts":1795777200,"bar_ts":1795669080,"bar_kst":"13:58","used":"stale","note":"20:00 앞뒤로 야후 1분봉이 비어 있어, 가장 가까운 앞 봉인 11/26 13:58 종가를 썼어요. 이 기준은 참고만 하세요.","price":26389.75,"diff":389.25,"pct":1.48}],"segments":[{"from":"한국장 마감(15:30)","to":"NXT 마감(20:00)","diff":0.0,"pct":0.0},{"from":"NXT 마감(20:00)","to":"마감","diff":389.25,"pct":1.48}],"mood":"up","mood_word":"밤사이 상승","conclusion":"나스닥100 선물은 밤사이 한국장 마감(15:30)보다 1.48% 올랐고, NXT 마감(20:00)보다 1.48% 올랐어요.","notices":["가장 최근에 끝난 거래일인 11월 27일(금) 기록이에요.","KRX 정규장 마감(15:30) 무렵 야후 1분봉이 비어 있어요. 가장 가까운 앞 봉(11/26 13:58) 값으로 계산했어요.","NXT 마감(20:00) 무렵 야후 1분봉이 비어 있어요. 가장 가까운 앞 봉(11/26 13:58) 값으로 계산했어요.","이날(11/27)은 미국 단축 거래일이라 선물이 한국시간 03:00(미국 동부 13:00)에 일찍 끝났어요."],"bar_count":211,"generated_kst":"2026-12-01 00:10","bars":[[1795789800,26579.75,26589.25,26485.25,26525.0],[1795789860,26524.75,26526.25,26476.75,26492.5],[1795789920,26491.0,26506.75,26468.0,26480.75],[1795789980,26480.25,26483.75,26416.25,26422.5],[1795790040,26422.0,26422.0,26347.75,26377.25],[1795790100,26377.75,26393.25,26333.0,26338.25],[1795790160,26337.5,26422.5,26330.0,26417.25],[1795790220,26417.5,26429.0,26354.25,26369.25],[1795790280,26369.75,26376.5,26323.25,26329.75],[1795790340,26331.25,26346.0,26283.5,26296.25],[1795790400,26295.0,26332.5,26265.0,26312.75],[1795790460,26314.75,26322.75,26271.0,26294.25],[1795790520,26294.0,26309.25,26259.0,26272.0],[1795790580,26272.0,26330.25,26268.75,26330.25],[1795790640,26329.25,26349.0,26300.0,26347.5],[1795790700,26348.25,26364.0,26318.0,26330.75],[1795790760,26331.0,26331.25,26245.0,26246.5],[1795790820,26246.75,26269.5,26226.0,26268.5],[1795790880,26269.25,26282.5,26239.75,26279.25],[1795790940,26279.0,26303.0,26251.25,26265.25],[1795791000,26266.5,26346.0,26259.5,26326.25],[1795791060,26326.5,26335.0,26301.0,26307.75],[1795791120,26307.25,26323.25,26281.0,26315.5],[1795791180,26318.0,26353.25,26294.0,26302.5],[1795791240,26304.25,26319.25,26288.0,26311.25],[1795791300,26310.5,26354.0,26307.0,26340.0],[1795791360,26341.0,26343.0,26295.75,26295.75],[1795791420,26295.0,26339.25,26286.5,26308.5],[1795791480,26308.25,26321.75,26265.25,26268.75],[1795791540,26267.5,26280.75,26249.0,26253.75],[1795791600,26252.5,26276.5,26226.5,26276.0],[1795791660,26275.75,26285.0,26226.25,26253.5],[1795791720,26252.25,26270.25,26238.5,26238.75],[1795791780,26239.25,26277.25,26239.25,26263.0],[1795791840,26262.75,26273.25,26249.5,26264.0],[1795791900,26264.0,26264.75,26208.5,26236.0],[1795791960,26235.75,26305.25,26231.0,26292.25],[1795792020,26292.5,26325.75,26261.5,26310.25],[1795792080,26312.0,26343.5,26298.25,26340.0],[1795792140,26342.0,26348.0,26278.25,26286.5],[1795792200,26288.0,26326.75,26277.5,26313.0],[1795792260,26310.0,26364.25,26304.75,26360.25],[1795792320,26360.0,26369.5,26340.75,26354.5],[1795792380,26354.5,26396.5,26343.75,26367.0],[1795792440,26366.25,26389.0,26364.5,26378.5],[1795792500,26379.0,26407.0,26373.25,26381.25],[1795792560,26381.25,26384.75,26345.75,26374.5],[1795792620,26373.5,26410.75,26372.5,26407.25],[1795792680,26406.75,26429.5,26397.0,26413.5],[1795792740,26415.25,26437.25,26393.75,26395.75],[1795792800,26397.25,26410.0,26373.0,26376.25],[1795792860,26375.5,26382.25,26334.0,26365.25],[1795792920,26366.5,26421.0,26362.25,26403.25],[1795792980,26401.75,26431.0,26389.25,26423.0],[1795793040,26422.75,26445.75,26413.0,26442.25],[1795793100,26442.0,26446.0,26411.75,26418.5],[1795793160,26416.0,26421.0,26385.25,26402.25],[1795793220,26402.5,26430.75,26390.25,26410.0],[1795793280,26410.0,26429.75,26379.75,26390.5],[1795793340,26392.5,26410.25,26379.0,26409.25],[1795793400,26409.0,26445.0,26395.0,26429.75],[1795793460,26431.25,26439.25,26406.5,26412.25],[1795793520,26412.25,26447.0,26411.75,26425.75],[1795793580,26424.25,26441.25,26411.0,26415.5],[1795793640,26416.25,26440.0,26416.25,26439.25],[1795793700,26439.25,26491.0,26435.25,26489.75],[1795793760,26489.5,26527.5,26482.25,26523.25],[1795793820,26523.0,26554.75,26513.0,26551.5],[1795793880,26551.75,26572.75,26546.75,26564.25],[1795793940,26564.5,26583.0,26557.25,26562.0],[1795794000,26563.25,26571.5,26542.5,26570.0],[1795794060,26570.75,26574.75,26527.75,26538.0],[1795794120,26537.25,26562.25,26521.75,26561.5],[1795794180,26562.5,26587.0,26552.0,26586.0],[1795794240,26585.25,26590.0,26554.75,26563.0],[1795794300,26563.0,26599.25,26556.5,26597.75],[1795794360,26598.25,26617.75,26586.0,26611.0],[1795794420,26610.75,26611.0,26561.75,26565.75],[1795794480,26566.0,26580.75,26555.25,26578.25],[1795794540,26577.75,26578.25,26536.75,26537.75],[1795794600,26538.0,26551.5,26531.0,26537.75],[1795794660,26537.0,26548.5,26525.75,26538.5],[1795794720,26540.0,26543.0,26506.25,26534.75],[1795794780,26533.0,26546.0,26523.0,26530.0],[1795794840,26529.5,26538.25,26518.25,26530.5],[1795794900,26530.0,26571.0,26527.25,26569.25],[1795794960,26569.75,26574.25,26544.5,26570.0],[1795795020,26569.0,26582.0,26559.75,26571.75],[1795795080,26573.0,26573.5,26552.5,26555.5],[1795795140,26554.0,26572.5,26541.0,26541.5],[1795795200,26541.5,26573.0,26538.0,26551.5],[1795795260,26550.5,26553.0,26529.75,26542.75],[1795795320,26542.5,26566.0,26535.25,26545.75],[1795795380,26544.75,26571.25,26543.5,26553.5],[1795795440,26553.25,26567.0,26550.0,26561.0],[1795795500,26561.25,26563.0,26541.25,26553.0],[1795795560,26551.75,26580.75,26544.25,26558.5],[1795795620,26558.5,26570.0,26551.0,26562.5],[1795795680,26562.25,26563.0,26542.75,26557.0],[1795795740,26557.25,26573.0,26553.0,26554.75],[1795795800,26554.5,26558.25,26531.75,26534.75],[1795795860,26536.0,26545.0,26513.25,26533.0],[1795795920,26533.5,26550.0,26522.75,26527.0],[1795795980,26527.25,26551.0,26519.5,26531.25],[1795796040,26530.75,26537.75,26517.0,26522.25],[1795796100,26522.5,26533.5,26504.5,26513.25],[1795796160,26513.0,26537.5,26512.5,26535.25],[1795796220,26534.0,26538.0,26506.75,26518.25],[1795796280,26517.5,26527.75,26507.75,26526.25],[1795796340,26527.0,26542.0,26518.5,26527.75],[1795796400,26529.0,26557.0,26521.5,26553.75],[1795796460,26553.5,26557.25,26523.0,26537.75],[1795796520,26536.0,26559.75,26532.75,26555.5],[1795796580,26554.25,26559.75,26540.75,26548.75],[1795796640,26549.75,26567.0,26546.0,26548.75],[1795796700,26548.75,26577.5,26544.5,26569.0],[1795796760,26570.0,26575.75,26550.75,26560.25],[1795796820,26560.5,26568.25,26538.0,26547.5],[1795796880,26548.5,26565.75,26541.5,26557.5],[1795796940,26557.25,26573.0,26551.25,26562.0],[1795797000,26561.5,26581.5,26559.5,26572.0],[1795797060,26571.25,26586.5,26559.0,26559.25],[1795797120,26560.0,26583.0,26559.25,26577.5],[1795797180,26578.5,26600.75,26574.0,26596.75],[1795797240,26597.25,26626.25,26592.75,26624.0],[1795797300,26625.25,26638.75,26613.0,26633.75],[1795797360,26633.25,26634.75,26616.25,26619.75],[1795797420,26619.75,26624.0,26599.5,26606.0],[1795797480,26605.25,26608.75,26583.25,26590.0],[1795797540,26589.75,26589.75,26561.75,26566.25],[1795797600,26565.5,26583.0,26562.25,26582.5],[1795797660,26581.0,26598.0,26575.75,26596.0],[1795797720,26594.0,26595.75,26578.5,26586.5],[1795797780,26585.75,26590.75,26571.0,26590.25],[1795797840,26591.0,26620.0,26587.75,26614.25],[1795797900,26613.0,26650.0,26610.25,26638.75],[1795797960,26638.5,26641.0,26625.0,26629.75],[1795798020,26630.0,26633.5,26613.75,26625.75],[1795798080,26626.0,26651.5,26626.0,26647.75],[1795798140,26648.5,26649.0,26636.0,26640.5],[1795798200,26640.5,26664.0,26639.5,26663.5],[1795798260,26662.75,26679.25,26655.75,26673.25],[1795798320,26673.5,26674.75,26659.5,26659.5],[1795798380,26660.75,26697.0,26659.75,26685.25],[1795798440,26684.5,26685.0,26665.5,26678.75],[1795798500,26679.75,26681.25,26648.25,26649.5],[1795798560,26650.0,26653.25,26637.0,26641.0],[1795798620,26639.75,26640.5,26616.0,26626.0],[1795798680,26626.75,26631.25,26618.5,26627.5],[1795798740,26627.5,26631.0,26604.75,26606.0],[1795798800,26606.5,26620.75,26598.75,26620.25],[1795798860,26620.0,26633.25,26615.25,26633.25],[1795798920,26633.0,26639.0,26577.5,26577.5],[1795798980,26577.0,26583.75,26569.25,26578.75],[1795799040,26578.5,26585.5,26570.0,26582.5],[1795799100,26582.0,26589.25,26574.0,26584.5],[1795799160,26584.0,26592.0,26571.0,26589.5],[1795799220,26589.0,26599.5,26582.5,26591.75],[1795799280,26590.25,26612.5,26589.25,26599.75],[1795799340,26597.0,26609.25,26594.75,26606.0],[1795799400,26605.0,26615.5,26597.5,26608.25],[1795799460,26608.0,26610.5,26589.25,26596.75],[1795799520,26596.5,26607.75,26594.25,26604.25],[1795799580,26603.5,26622.75,26603.0,26616.25],[1795799640,26616.25,26621.5,26608.0,26608.0],[1795799700,26608.75,26633.25,26608.75,26629.25],[1795799760,26629.25,26629.25,26607.25,26609.0],[1795799820,26607.5,26618.5,26603.0,26611.0],[1795799880,26609.25,26613.0,26596.25,26606.75],[1795799940,26607.25,26630.25,26601.0,26628.75],[1795800000,26629.75,26649.25,26620.25,26647.0],[1795800060,26646.5,26658.5,26639.75,26642.0],[1795800120,26641.75,26644.0,26634.75,26636.5],[1795800180,26636.75,26647.75,26633.0,26646.75],[1795800240,26645.5,26648.0,26631.5,26640.5],[1795800300,26640.25,26649.0,26626.0,26627.25],[1795800360,26627.0,26634.0,26610.75,26616.25],[1795800420,26615.25,26633.75,26613.75,26631.75],[1795800480,26632.5,26649.25,26630.0,26637.5],[1795800540,26637.0,26637.5,26621.5,26629.0],[1795800600,26629.0,26638.0,26605.0,26610.75],[1795800660,26611.75,26616.0,26600.0,26614.75],[1795800720,26615.5,26635.75,26615.25,26635.5],[1795800780,26636.0,26638.0,26627.0,26633.0],[1795800840,26633.5,26639.75,26628.25,26630.75],[1795800900,26631.25,26641.25,26628.75,26634.0],[1795800960,26633.75,26634.75,26617.0,26618.75],[1795801020,26618.5,26635.75,26615.75,26618.0],[1795801080,26617.75,26629.25,26616.0,26617.0],[1795801140,26619.0,26622.25,26593.75,26595.0],[1795801200,26594.5,26600.75,26578.0,26579.25],[1795801260,26577.25,26596.75,26573.0,26595.75],[1795801320,26595.75,26613.75,26592.5,26612.75],[1795801380,26612.5,26616.75,26605.5,26612.5],[1795801440,26611.75,26616.0,26605.75,26613.75],[1795801500,26614.0,26614.25,26590.75,26598.25],[1795801560,26599.0,26606.75,26579.25,26579.5],[1795801620,26579.75,26615.0,26578.5,26609.25],[1795801680,26609.0,26621.0,26606.75,26610.5],[1795801740,26610.75,26616.5,26587.75,26597.0],[1795801800,26597.0,26610.0,26573.5,26596.0],[1795801860,26595.25,26613.0,26590.5,26593.0],[1795801920,26593.75,26610.5,26593.75,26607.75],[1795801980,26607.75,26630.25,26603.25,26630.0],[1795802040,26629.75,26666.25,26629.75,26640.5],[1795802100,26640.0,26669.25,26639.25,26657.0],[1795802160,26657.0,26685.25,26656.5,26684.5],[1795802220,26684.0,26717.75,26677.0,26717.75],[1795802280,26716.5,26718.5,26687.75,26707.25],[1795802340,26706.5,26816.0,26697.0,26793.0],[1795802400,26792.75,26807.75,26721.25,26779.0]]};
+(function(){
+  const KST_OFF = 9*3600;
+  const $ = id => document.getElementById(id);
+  const cls = v => v > 0 ? 'up' : v < 0 ? 'down' : 'flat';
+  const f2 = v => v.toLocaleString('ko-KR',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + f2(Math.abs(v));
+  const upDn = v => v > 0 ? '올랐어요' : v < 0 ? '내렸어요' : '그대로였어요';
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  if (!D) { $('conclusion').textContent = '데이터가 아직 없어요.'; return; }
+  document.documentElement.style.setProperty('--up', D.colors.up);
+  document.documentElement.style.setProperty('--down', D.colors.down);
+
+  $('meta').textContent = `미국 ${D.us_date_ko} 거래분 · 한국시간 ${D.kst_start.slice(11)}부터 ${D.kst_close_ko}까지 · ${D.dst ? '서머타임' : '겨울 시간'}`;
+  $('notices').innerHTML = D.notices.map(n => `<div class="notice">${esc(n)}</div>`).join('');
+  $('chip').textContent = D.mood_word;
+  $('chip').className = 'chip ' + (D.mood === 'up' ? 'up' : D.mood === 'down' ? 'down' : '');
+  $('conclusion').textContent = D.conclusion;
+
+  $('nums').innerHTML = D.refs.map(r => `
+    <div class="card num">
+      <div class="lbl">${esc(r.label)} ${r.time} 대비</div>
+      <div class="pct ${cls(r.diff)}">${sgn(r.pct)}%</div>
+      <div class="pt ${cls(r.diff)}">${sgn(r.diff)} 포인트</div>
+      <dl>
+        <dt>기준가 (${r.bar_kst} 봉 종가)</dt><dd>${f2(r.price)}</dd>
+        <dt>마감가 (${D.last.kst})</dt><dd>${f2(D.last.price)}</dd>
+      </dl>
+      ${r.note ? `<div class="warn">${esc(r.note)}</div>` : ''}
+    </div>`).join('');
+
+  // 쉬운 해설
+  const easy = [];
+  const r1 = D.refs[0], r2 = D.refs[1];
+  if (r1) easy.push(`<b>${r1.time} 대비 ${sgn(r1.pct)}%</b> — 한국 정규장이 끝난 뒤 미국 쪽에서 생긴 변화예요. 오늘 아침 코스피·코스닥이 <b>어떤 분위기로 시작할지</b> 가늠하는 데 참고해요.`);
+  if (r2) easy.push(`<b>${r2.time} 대비 ${sgn(r2.pct)}%</b> — NXT(대체거래소) 저녁 거래까지 끝난 뒤의 변화예요. NXT 오전 8시 거래나 NXT에서 이미 반영된 부분을 뺀 <b>남은 변화</b>를 볼 때 참고해요.`);
+  if (D.segments.length >= 2) {
+    const a = D.segments[0], b = D.segments[1];
+    easy.push(`나눠 보면 ${a.from}→${a.to} 사이에 ${sgn(a.pct)}%, 그 뒤 ${b.to}까지 ${sgn(b.pct)}% 움직였어요.`);
+  }
+  easy.push(`밤사이 가장 높았던 값은 ${f2(D.high.price)}(한국 ${D.high.kst}), 가장 낮았던 값은 ${f2(D.low.price)}(한국 ${D.low.kst})이에요.`);
+  easy.push(`나스닥 정규장은 한국시간 ${D.regular.open_kst}~${D.regular.close_kst}이었고, 선물은 ${D.last.kst}에 ${f2(D.last.price)}로 끝났어요.`);
+  $('easy').innerHTML = easy.map(x => `<li>${x}</li>`).join('');
+
+  $('basis').innerHTML = `
+    <tr><th>종목</th><td>${esc(D.ticker_name)} (야후 코드 ${esc(D.ticker)}) · 1분봉</td></tr>
+    ${D.refs.map(r => `<tr><th>기준 ${r.time}</th><td>${esc(r.label)} 시각 — 한국시간 ${r.time} 1분봉 종가 <b>${f2(r.price)}</b>${r.used !== 'exact' ? ` <span class="flat">(실제로 쓴 봉: ${r.bar_kst})</span>` : ''}</td></tr>`).join('')}
+    <tr><th>비교 대상</th><td>선물 그날 마감가 — 한국시간 ${D.last.kst} 봉 종가 <b>${f2(D.last.price)}</b></td></tr>
+    <tr><th>계산</th><td>(마감가 − 기준가) ÷ 기준가 × 100</td></tr>
+    <tr><th>시간</th><td>모두 한국시간. 미국 시간은 서머타임을 자동 반영해요.</td></tr>`;
+
+  // 자랑 카드
+  const shortDay = D.us_date_ko.replace(/^(\d+)월 (\d+)일/, '$1/$2');
+  $('share').innerHTML = `
+    <div class="s-brand">${esc(D.site_name)}</div>
+    <div class="s-title">${esc(D.ticker_name)} · ${shortDay} 거래분 · ${esc(D.mood_word)}</div>
+    ${D.refs.map(r => `<div class="s-row"><span>${esc(r.short)}(${r.time}) 대비</span><b class="s-${cls(r.diff)}">${sgn(r.pct)}% <small>(${sgn(r.diff)}pt)</small></b></div>`).join('')}
+    <div class="s-row"><span>마감가 (${D.last.kst})</span><b>${f2(D.last.price)}</b></div>
+    <div class="s-foot">${esc(D.site_url.replace(/^https?:\/\//,''))} · 매일 아침 7시 10분 업데이트</div>`;
+  const shareText = [`📊 ${D.ticker_name} (${shortDay} 거래분) — ${D.mood_word}`,
+    ...D.refs.map(r => `• ${r.short}(${r.time}) 대비 ${sgn(r.pct)}% (${sgn(r.diff)}pt)`),
+    `• 마감가 ${f2(D.last.price)} (${D.last.kst})`, `— ${D.site_name} ${D.site_url}`].join('\n');
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(shareText); $('copy').textContent = '복사했어요 ✓'; }
+    catch(e){ prompt('아래 글을 복사하세요', shareText); }
+  };
+
+  $('foot').innerHTML = `데이터: Yahoo Finance ${esc(D.ticker)} 1분봉 (약 10분 지연) · 봉 ${D.bar_count}개 · 만든 시각 ${D.generated_kst} (한국시간)<br>
+    차트: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> (Apache-2.0)<br>
+    © ${esc(D.site_name)} · 투자 권유가 아닌 참고 자료예요.`;
+
+  // 차트
+  const LC = window.LightweightCharts;
+  const el = $('chart');
+  const chart = LC.createChart(el, {
+    autoSize: true,
+    layout: { background: { color: '#ffffff' }, textColor: '#636b7c', fontSize: 12,
+              fontFamily: getComputedStyle(document.body).fontFamily },
+    grid: { vertLines: { color: '#f0f2f6' }, horzLines: { color: '#f0f2f6' } },
+    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.06 } },
+    timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4, minBarSpacing: 0.1 },
+    crosshair: { mode: 0 },
+    localization: { locale: 'ko-KR', priceFormatter: p => f2(p) },
+  });
+  const series = chart.addSeries(LC.CandlestickSeries, {
+    upColor: D.colors.up, downColor: D.colors.down, borderVisible: false,
+    wickUpColor: D.colors.up, wickDownColor: D.colors.down,
+  });
+  const times = D.bars.map(b => b[0]);
+  series.setData(D.bars.map(b => ({ time: b[0] + KST_OFF, open: b[1], high: b[2], low: b[3], close: b[4] })));
+  D.refs.forEach(r => series.createPriceLine({ price: r.price, color: '#1b2130', lineWidth: 1, lineStyle: 2,
+    axisLabelVisible: true, title: r.time }));
+  chart.timeScale().fitContent();
+
+  // 시각(UTC 초) → 화면 x 좌표. 봉이 없는 시각은 앞뒤 봉 사이를 나눠서 구함.
+  function xOf(ts) {
+    const ts2 = chart.timeScale();
+    let lo = 0, hi = times.length - 1;
+    if (ts <= times[0]) return ts2.timeToCoordinate(times[0] + KST_OFF) - (times[0] - ts) / 60 * barW();
+    if (ts >= times[hi]) return ts2.timeToCoordinate(times[hi] + KST_OFF) + (ts - times[hi]) / 60 * barW();
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; (times[m] <= ts ? lo = m : hi = m); }
+    const xa = ts2.timeToCoordinate(times[lo] + KST_OFF), xb = ts2.timeToCoordinate(times[hi] + KST_OFF);
+    if (xa == null || xb == null) return null;
+    return xa + (xb - xa) * (ts - times[lo]) / (times[hi] - times[lo]);
+  }
+  function barW() {
+    const r = chart.timeScale().getVisibleLogicalRange();
+    return r ? chart.timeScale().width() / (r.to - r.from) : 1;
+  }
+  function draw() {
+    const ov = $('overlay'), w = chart.timeScale().width();
+    let h = '';
+    const a = Math.max(0, xOf(D.regular.open_ts) ?? 0), b = Math.min(w, xOf(D.regular.close_ts) ?? w);
+    if (b > a) h += `<div class="band" style="left:${a}px;width:${b - a}px"></div>
+      <div class="blabel" style="left:${a}px">나스닥 정규장 ${D.regular.open_kst}~${D.regular.close_kst}</div>`;
+    const narrow = w < 480;
+    D.refs.forEach((r, i) => {
+      const x = xOf(r.target_ts);
+      if (x == null || x < 0 || x > w) return;
+      const flip = x > w - 120;
+      h += `<div class="vline" style="left:${x}px"></div>
+        <div class="vlabel ${cls(r.diff)}${flip ? ' l' : ''}" style="left:${flip ? x - 3 : x + 3}px;top:${4 + i * 22}px">${r.time}${narrow ? '' : ' ' + esc(r.short)} ${sgn(r.pct)}%</div>`;
+    });
+    ov.innerHTML = h;
+  }
+  chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(draw));
+  let lastW = 0;
+  new ResizeObserver(() => { const w = el.clientWidth; if (w && w !== lastW) { lastW = w; chart.timeScale().fitContent(); } requestAnimationFrame(draw); }).observe(el);
+  setTimeout(draw, 0);
+
+  $('legend').innerHTML = `
+    <span><i class="lg-up"></i>상승 봉</span><span><i class="lg-dn"></i>하락 봉</span>
+    <span><i class="lg-dash"></i>기준 시각(${D.refs.map(r => r.time).join(' · ')}) · 기준가 점선</span>
+    <span><i class="lg-band"></i>나스닥 정규장</span>`;
+})();
+</script>
+</body>
+</html>

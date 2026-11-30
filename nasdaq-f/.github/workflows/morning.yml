@@ -1,0 +1,69 @@
+name: 아침 차트 (나스닥100 선물)
+
+on:
+  schedule:
+    # 한국시간 월~금 07:10 = UTC 일~목 22:10
+    #  - 화~금 아침: 전날 밤 거래분 / 월요일 아침: 지난 금요일 밤 거래분
+    #  - GitHub 사정으로 몇 분~수십 분 늦게 시작할 수 있어요
+    - cron: "10 22 * * 0-4"
+  workflow_dispatch: {}   # Actions 화면의 'Run workflow' 버튼으로 바로 실행
+
+permissions:
+  contents: write
+
+concurrency:
+  group: morning
+  cancel-in-progress: false
+
+jobs:
+  morning:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: 한글 글꼴 설치 (차트 그림용)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-nanum
+          rm -rf ~/.cache/matplotlib
+
+      - name: 패키지 설치
+        run: pip install -r requirements.txt
+
+      - name: 차트·숫자 만들기
+        run: python scripts/make_report.py
+
+      - name: 비밀 값 검사 후 커밋·푸시 (→ Vercel 자동 배포)
+        run: |
+          git config user.name "BAEKHWAN"
+          git config user.email "361847514+BAEKHWAN@users.noreply.github.com"
+          git add index.html chart.png data
+          python scripts/check_secrets.py --staged
+          if git diff --cached --quiet; then
+            echo "바뀐 것 없음"
+          else
+            git commit -m "아침 차트 $(TZ=Asia/Seoul date +%F)"
+            git push
+          fi
+
+      - name: Vercel 배포 기다리기
+        run: sleep 60
+
+      - name: 텔레그램 보내기
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/send_telegram.py
+
+      - name: 실패하면 텔레그램으로 알리기
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python scripts/send_telegram.py --fail "GitHub → nasdaq-f → Actions 탭에서 빨간 X 기록을 확인해 주세요."
