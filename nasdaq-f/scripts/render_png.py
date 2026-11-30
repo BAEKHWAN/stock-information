@@ -33,7 +33,7 @@ def _pct(v: float) -> str:
 
 
 def render(rep: dict, out: Path) -> None:
-    """차트는 모두 '기준 시각(chart_base_kst) 시가 대비 %'로 그린다. 지수 숫자는 넣지 않는다."""
+    """차트는 모두 '0% 기준(chart_base_kst, 기본 전일 종가) 대비 %'로 그린다. 지수 숫자는 넣지 않는다."""
     _korean_font()
     up, down = rep["colors"]["up"], rep["colors"]["down"]
     ink, sub, grid, base_red = "#1d2433", "#6b7385", "#eceef3", "#e0313b"
@@ -68,10 +68,13 @@ def render(rep: dict, out: Path) -> None:
 
     # 가로선: 시가 0%(빨강), 고가·저가, 종가, 기준 시각 값
     hi, lo, last = rep["high"], rep["low"], rep["last"]
-    marks = [(0.0, "시가 0%", base_red, "base"),
+    base = rep["base"]
+    marks = [(0.0, f"{base['short']} 0%", base_red, "base"),
              (hi["base_pct"], f"고가 {_pct(hi['base_pct'])}", up, "hl"),
              (lo["base_pct"], f"저가 {_pct(lo['base_pct'])}", down, "hl"),
              (last["base_pct"], f"종가 {_pct(last['base_pct'])}", ink, "last")]
+    if base.get("mode") != "session" and "open" in rep:
+        marks.append((rep["open"]["base_pct"], f"시가 {_pct(rep['open']['base_pct'])}", "#b45309", "hl"))
     # 15:30·20:00 가로 기준선 (오른쪽 라벨 없음)
     for r in rep["refs"]:
         ax.axhline(r["base_pct"], color=ink, linewidth=0.7, linestyle=(0, (4, 3)), alpha=0.55, zorder=1)
@@ -90,21 +93,27 @@ def render(rep: dict, out: Path) -> None:
         x = _dt(r["target_ts"])
         ax.axvline(x, color=ink, linewidth=1.1, linestyle=(0, (4, 3)))
         col = up if r["base_pct"] > 0 else down if r["base_pct"] < 0 else sub
-        ax.text(x, ymax + pad * (2.1 - i * 0.75), f" {r['time']} {r['short']} {_pct(r['base_pct'])}",
+        ax.text(x, ymax + pad * (2.1 - i * 0.75), f" {r['time']} {_pct(r['base_pct'])}",
                 fontsize=8.5, color=col, fontweight="bold", va="top")
 
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M", tz=KST))
     ax.xaxis.set_major_locator(mdates.HourLocator(byhour=range(0, 24, 2), tz=KST))
-    ax.set_xlim(_dt(rep["range"]["start_ts"]), _dt(rep["range"]["close_ts"]) + timedelta(minutes=10))
+    # 전일 종가 지점(0%)을 맨 왼쪽에 찍기. 주말을 건너뛴 경우엔 세션 시작 1시간 전 자리에 그림
+    x_left = _dt(rep["range"]["start_ts"])
+    if base.get("mode") == "prev_close":
+        bx = _dt(base["ts"]) if base["ts"] >= rep["range"]["start_ts"] - 3 * 3600 else x_left - timedelta(hours=1)
+        ax.plot([bx], [0], marker="o", markersize=4, color=base_red, zorder=5)
+        x_left = min(x_left, bx)
+    ax.set_xlim(x_left - timedelta(minutes=10), _dt(rep["range"]["close_ts"]) + timedelta(minutes=10))
     ax.tick_params(colors=sub, labelsize=8, length=0)
-    ax.yaxis.set_major_formatter(matplotlib.ticker.NullFormatter())  # 축 숫자 숨김 (0%는 '시가 0%' 라벨)
+    ax.yaxis.set_major_formatter(matplotlib.ticker.NullFormatter())  # 축 숫자 숨김 (0%는 기준 라벨)
     ax.grid(True, color=grid, linewidth=0.7)
     for sp in ax.spines.values():
         sp.set_visible(False)
 
     fig.text(0.015, 0.965, f"{rep['site_name']} · {rep['ticker_name']} 1분봉", fontsize=12.5,
              fontweight="bold", color=ink, va="top")
-    fig.text(0.015, 0.915, f"미국 {rep['us_date_ko']} 거래분 · 한국시간 · % = {rep['base']['time']} 시가 대비",
+    fig.text(0.015, 0.915, f"미국 {rep['us_date_ko']} 거래분 · 한국시간 · % = {base['name']}({base['kst_full']}) 대비",
              fontsize=8.5, color=sub, va="top")
     fig.subplots_adjust(left=0.02, right=0.86, top=0.86, bottom=0.07)
 

@@ -143,7 +143,7 @@ const D = /*__DATA__*/null;
 
   $('nums').innerHTML = D.refs.map(r => `
     <div class="card num">
-      <div class="lbl">${r.time} ${esc(r.short)} · 시가 대비</div>
+      <div class="lbl">${r.time} ${esc(r.short)} · ${esc(D.base.name)} 대비</div>
       <div class="pct ${cls(r.diff)}">${sgn(r.pct)}%</div>
       <div class="pt ${cls(r.diff)}">${sgn(r.diff)} 포인트</div>
       ${r.note ? `<div class="warn">${esc(r.note)}</div>` : ''}
@@ -152,12 +152,13 @@ const D = /*__DATA__*/null;
   $('basis').innerHTML = `
     <tr><th>종목</th><td>${esc(D.ticker_name)} (야후 코드 ${esc(D.ticker)}) · 1분봉</td></tr>
     ${D.refs.map(r => `<tr><th>기준 ${r.time}</th><td>${esc(r.label)} 시각 — 한국시간 ${r.time} 1분봉 종가 <b>${f2(r.price)}</b>${r.used !== 'exact' ? ` <span class="flat">(실제로 쓴 봉: ${r.bar_kst})</span>` : ''}</td></tr>`).join('')}
-    <tr><th>시가 (0%)</th><td>한국시간 ${D.base.time} 1분봉 시가 <b>${f2(D.base.price)}</b>${D.base.kst !== D.base.time ? ` <span class="flat">(실제로 쓴 봉: ${D.base.kst})</span>` : ''}</td></tr>
-    <tr><th>계산</th><td>(그 시각 값 − 시가) ÷ 시가 × 100 — 위 카드, 차트, 텔레그램 모두 같은 방식</td></tr>
-    <tr><th>종가</th><td>한국시간 ${D.last.kst} 봉 종가 <b>${f2(D.last.price)}</b> · 시가 대비 ${sgn(D.last.base_pct)}%</td></tr>
+    <tr><th>0% 기준</th><td>${esc(D.base.name)} — 한국시간 ${D.base.kst_full} 1분봉 ${D.base.mode === 'prev_close' ? '종가' : '시가'} <b>${f2(D.base.price)}</b>${D.base.note ? ` <span class="flat">(${esc(D.base.note)})</span>` : ''}</td></tr>
+    ${D.base.mode === 'prev_close' ? `<tr><th>시가</th><td>세션 첫 봉(한국시간 ${D.open.kst}) 시가 <b>${f2(D.open.price)}</b> · 전일 종가 대비 ${sgn(D.open.base_pct)}% <span class="flat">(그 사이 1시간은 선물 휴식 시간)</span></td></tr>` : ''}
+    <tr><th>계산</th><td>(그 시각 값 − ${esc(D.base.short)}) ÷ ${esc(D.base.short)} × 100 — 위 카드, 차트, 텔레그램 모두 같은 방식</td></tr>
+    <tr><th>종가</th><td>한국시간 ${D.last.kst} 봉 종가 <b>${f2(D.last.price)}</b> · ${esc(D.base.name)} 대비 ${sgn(D.last.base_pct)}%</td></tr>
     <tr><th>시간</th><td>모두 한국시간. 미국 시간은 서머타임을 자동 반영해요.</td></tr>`;
 
-  $('basenote').innerHTML = `<b>% = 한국시간 ${D.base.time} 시가 대비</b> · 카드와 차트 라벨은 같은 값이에요.`;
+  $('basenote').innerHTML = `<b>% = ${esc(D.base.name)}(한국시간 ${D.base.kst_full}) 대비</b> · 카드와 차트 라벨은 같은 값이에요.`;
 
   // 휴장·단축 거래일 주의
   const extra = [];
@@ -171,12 +172,12 @@ const D = /*__DATA__*/null;
   $('share').innerHTML = `
     <div class="s-brand">${esc(D.site_name)}</div>
     <div class="s-title">${esc(D.ticker_name)} · ${shortDay} 거래분 · ${esc(D.mood_word)}</div>
-    ${D.refs.map(r => `<div class="s-row"><span>${r.time} ${esc(r.short)} · 시가 대비</span><b class="s-${cls(r.diff)}">${sgn(r.pct)}% <small>(${sgn(r.diff)}pt)</small></b></div>`).join('')}
-    <div class="s-row"><span>종가 (${D.last.kst}) · 시가 대비</span><b class="s-${cls(D.last.base_pct)}">${sgn(D.last.base_pct)}%</b></div>
-    <div class="s-foot">% = 한국시간 ${D.base.time} 시가 대비 · ${esc(D.site_url.replace(/^https?:\/\//,''))} · 매일 아침 7시 10분 업데이트</div>`;
+    ${D.refs.map(r => `<div class="s-row"><span>${r.time} ${esc(r.short)} · ${esc(D.base.name)} 대비</span><b class="s-${cls(r.diff)}">${sgn(r.pct)}% <small>(${sgn(r.diff)}pt)</small></b></div>`).join('')}
+    <div class="s-row"><span>종가 (${D.last.kst}) · ${esc(D.base.name)} 대비</span><b class="s-${cls(D.last.base_pct)}">${sgn(D.last.base_pct)}%</b></div>
+    <div class="s-foot">% = ${esc(D.base.name)}(${D.base.kst_full}) 대비 · ${esc(D.site_url.replace(/^https?:\/\//,''))} · 매일 아침 7시 10분 업데이트</div>`;
   const shareText = [`📊 ${D.ticker_name} (${shortDay} 거래분) — ${D.mood_word}`,
-    ...D.refs.map(r => `• ${r.time} ${r.short} · 시가 대비 ${sgn(r.pct)}% (${sgn(r.diff)}pt)`),
-    `• 종가(${D.last.kst}) · 시가 대비 ${sgn(D.last.base_pct)}%`, `(% = 한국시간 ${D.base.time} 시가 대비)`,
+    ...D.refs.map(r => `• ${r.time} ${r.short} · ${D.base.name} 대비 ${sgn(r.pct)}% (${sgn(r.diff)}pt)`),
+    `• 종가(${D.last.kst}) · ${D.base.name} 대비 ${sgn(D.last.base_pct)}%`, `(% = ${D.base.name} ${D.base.kst_full} 대비)`,
     `— ${D.site_name} ${D.site_url}`].join('\n');
   $('copy').onclick = async () => {
     try { await navigator.clipboard.writeText(shareText); $('copy').textContent = '복사했어요 ✓'; }
@@ -187,7 +188,7 @@ const D = /*__DATA__*/null;
     차트: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> (Apache-2.0)<br>
     © ${esc(D.site_name)} · 투자 권유가 아닌 참고 자료예요.`;
 
-  // 차트 — 모두 '기준 시각 시가 대비 %'로 그린다 (지수 숫자는 차트에 안 보임)
+  // 차트 — 모두 '0% 기준(기본: 전일 종가) 대비 %'로 그린다 (지수 숫자는 차트에 안 보임)
   const LC = window.LightweightCharts;
   const el = $('chart');
   const B = D.base.price;
@@ -202,7 +203,7 @@ const D = /*__DATA__*/null;
                        minimumWidth: el.clientWidth < 480 ? 82 : 104 },
     timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4, minBarSpacing: 0.1 },
     crosshair: { mode: 0 },
-    // 오른쪽 축 눈금 숫자는 모두 숨김 (0%는 '시가 0%' 라벨로 보여 줌). 마우스 값은 %로 표시.
+    // 오른쪽 축 눈금 숫자는 모두 숨김 (0%는 '전일 종가 0%' 라벨로 보여 줌). 마우스 값은 %로 표시.
     localization: { locale: 'ko-KR', priceFormatter: pctTxt, tickmarksPriceFormatter: ps => ps.map(() => '') },
   });
   const series = chart.addSeries(LC.CandlestickSeries, {
@@ -211,12 +212,16 @@ const D = /*__DATA__*/null;
     lastValueVisible: false, priceLineVisible: false,
     priceFormat: { type: 'custom', formatter: pctTxt, minMove: 0.01 },
   });
-  const times = D.bars.map(b => b[0]);
-  series.setData(D.bars.map(b => ({ time: b[0] + KST_OFF, open: P(b[1]), high: P(b[2]), low: P(b[3]), close: P(b[4]) })));
+  // 전일 종가 기준이면 맨 왼쪽에 그 종가 지점(0%)을 먼저 찍고, 세션 첫 봉부터 이어서 그림
+  const head = D.base.mode === 'prev_close' && D.base.ts < D.bars[0][0] ? [[D.base.ts, B, B, B, B]] : [];
+  const rows = head.concat(D.bars);
+  const times = rows.map(b => b[0]);
+  series.setData(rows.map(b => ({ time: b[0] + KST_OFF, open: P(b[1]), high: P(b[2]), low: P(b[3]), close: P(b[4]) })));
 
   // 가로선 + 오른쪽 라벨 (라벨은 겹치지 않게 따로 그림)
   const marks = [
-    { v: 0, name: '시가', color: '#e0313b', kind: 'base' },
+    { v: 0, name: D.base.short, color: '#e0313b', kind: 'base' },
+    ...(D.base.mode !== 'session' ? [{ v: D.open.base_pct, name: '시가', color: '#b45309', kind: 'open' }] : []),
     { v: D.high.base_pct, name: '고가', color: D.colors.up, kind: 'hl' },
     { v: D.low.base_pct, name: '저가', color: D.colors.down, kind: 'hl' },
     { v: D.last.base_pct, name: '종가', color: '#1b2130', kind: 'last' },
@@ -227,7 +232,7 @@ const D = /*__DATA__*/null;
   marks.forEach(m => series.createPriceLine({
     price: m.v, color: m.color, axisLabelVisible: false, title: '',
     lineWidth: m.kind === 'base' ? 2 : 1,
-    lineStyle: m.kind === 'base' || m.kind === 'last' ? 0 : m.kind === 'hl' ? 1 : 2,
+    lineStyle: m.kind === 'base' || m.kind === 'last' ? 0 : m.kind === 'hl' || m.kind === 'open' ? 1 : 2,
   }));
   if (LC.createSeriesMarkers) LC.createSeriesMarkers(series, [
     { time: D.high.ts + KST_OFF, position: 'aboveBar', color: D.colors.up, shape: 'arrowDown', size: 0.8 },
@@ -263,7 +268,7 @@ const D = /*__DATA__*/null;
       if (x == null || x < 0 || x > w) return;
       const flip = x > w - 120;
       h += `<div class="vline" style="left:${x}px"></div>
-        <div class="vlabel ${cls(r.base_pct)}${flip ? ' l' : ''}" style="left:${flip ? x - 3 : x + 3}px;top:${4 + i * 22}px">${r.time}${narrow ? '' : ' ' + esc(r.short)} ${pctTxt(r.base_pct)}</div>`;
+        <div class="vlabel ${cls(r.base_pct)}${flip ? ' l' : ''}" style="left:${flip ? x - 3 : x + 3}px;top:${4 + i * 22}px">${r.time} ${pctTxt(r.base_pct)}</div>`;
     });
     // 오른쪽 라벨: 값 위치에 두되, 겹치면 위아래로 밀어 18px 간격 유지
     const GAP = 18;
@@ -275,7 +280,7 @@ const D = /*__DATA__*/null;
       if (items[i].ly > max) items[i].ly = max;
     }
     items.forEach(m => {
-      const txt = m.kind === 'base' ? '시가 0%' : `${m.name} ${pctTxt(m.v)}`;
+      const txt = m.kind === 'base' ? `${m.name} 0%` : `${m.name} ${pctTxt(m.v)}`;
       h += `<div class="plabel ${m.kind}" style="top:${m.ly}px;--c:${m.color}">${esc(txt)}</div>`;
     });
     ov.innerHTML = h;
@@ -287,8 +292,8 @@ const D = /*__DATA__*/null;
   setTimeout(draw, 0);
 
   $('legend').innerHTML = `
-    <span><b>% = ${D.base.time} 시가 대비</b></span>
-    <span><i class="lg-base"></i>시가 0%</span>
+    <span><b>% = ${esc(D.base.name)}(${D.base.kst_full}) 대비</b></span>
+    <span><i class="lg-base"></i>${esc(D.base.short)} 0%</span>
     <span><i class="lg-up"></i>상승 봉</span><span><i class="lg-dn"></i>하락 봉</span>
     <span><i class="lg-dash"></i>기준 시각(${D.refs.map(r => r.time).join(' · ')})</span>
     <span><i class="lg-band"></i>나스닥 정규장</span>`;

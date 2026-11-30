@@ -211,11 +211,36 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         segments.append({"from": a_name, "to": b_name, "diff": round(b - a, 2),
                          "pct": round((b - a) / a * 100 if a else 0, 2)})
 
-    # 차트 0% 기준: chart_base_kst 시각(없으면 그 뒤 첫 봉)의 시가
-    base_target = kst_point(us_date, s.get("chart_base_kst", s.get("chart_start_kst", "session")), s, z)
-    after = bars[bars.index >= base_target]
-    base_row_ts = (after.index[0] if not after.empty else bars.index[0]).to_pydatetime()
-    base_price = float(bars.loc[bars.index == base_row_ts, "open"].iloc[0])
+    # 차트 0% 기준 (my-settings.json chart_base_kst)
+    #  "prev_close" = 전날 선물 종가(직전 세션 마지막 봉 종가), "session" = 세션 첫 봉 시가, "HH:MM" = 그 시각 봉 시가
+    base_mode = s.get("chart_base_kst", "prev_close")
+    sess_open = session_open_utc(us_date, s, z)
+    first_ts = bars.index[0].to_pydatetime()
+    open_price = float(bars["open"].iloc[0])
+    base_note = ""
+    base_row_ts = None
+    if base_mode == "prev_close":
+        prev = all_bars[all_bars.index < sess_open]
+        if not prev.empty:
+            base_row_ts = prev.index[-1].to_pydatetime()
+            base_price = float(prev["close"].iloc[-1])
+            expected = session_close_utc(previous_weekday(us_date), s, z) - timedelta(minutes=1)
+            if base_row_ts < expected - timedelta(minutes=2):
+                base_note = (f"전일 마지막 봉({kfmt(expected, z, '%m/%d %H:%M')})이 비어 있어 바로 앞 "
+                             f"{kfmt(base_row_ts, z, '%m/%d %H:%M')} 봉 종가를 전일 종가로 썼어요.")
+            base_name, base_short = "전일 종가", "전일 종가"
+        else:
+            base_mode = "session"
+            base_note = "전일 종가 봉을 받지 못해 세션 첫 봉 시가를 0%로 썼어요."
+    if base_row_ts is None:
+        base_target = kst_point(us_date, base_mode, s, z)
+        after = bars[bars.index >= base_target]
+        base_row_ts = (after.index[0] if not after.empty else bars.index[0]).to_pydatetime()
+        base_price = float(bars.loc[bars.index == base_row_ts, "open"].iloc[0])
+        base_name = f"{kfmt(base_row_ts, z)} 시가"
+        base_short = "시가"
+    if base_note:
+        notices.append(base_note)
 
     def bpct(v: float) -> float:
         return round((v / base_price - 1) * 100, 2) if base_price else 0.0
@@ -242,15 +267,14 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         notices.append(f"이날({us_date.month}/{us_date.day})은 미국 단축 거래일(조기 마감)이라 선물 마지막 봉이 "
                        f"한국시간 {kfmt(last_ts, z)}(미국 동부 {last_ts.astimezone(z.us):%H:%M})이에요. 이 봉 종가를 마감가로 썼어요.")
 
-    base_hhmm = base_label(us_date, s, z)
     up_n = sum(1 for r in refs if r["diff"] > 0)
     dn_n = sum(1 for r in refs if r["diff"] < 0)
     if up_n == len(refs):
-        mood, mood_word = "up", "시가보다 높음"
+        mood, mood_word = "up", f"{base_short}보다 높음"
     elif dn_n == len(refs):
-        mood, mood_word = "down", "시가보다 낮음"
+        mood, mood_word = "down", f"{base_short}보다 낮음"
     elif up_n == 0 and dn_n == 0:
-        mood, mood_word = "flat", "시가와 같음"
+        mood, mood_word = "flat", f"{base_short}와 같음"
     else:
         mood, mood_word = "mixed", "기준에 따라 엇갈림"
 
@@ -263,7 +287,7 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         return f"{who} " + ("같았어요" if last_one else "같았고")
 
     parts = [move(r, i == len(refs) - 1) for i, r in enumerate(refs)]
-    conclusion = (josa(s["ticker_name"], "은", "는") + f" {base_hhmm} 시가보다 " + ", ".join(parts) + ".")
+    conclusion = (josa(s["ticker_name"], "은", "는") + f" {base_name}보다 " + ", ".join(parts) + ".")
 
     close_kst_date = last_ts.astimezone(z.kr).date()
     bar_rows = [[int(ts.timestamp()), round(float(o), 2), round(float(h), 2), round(float(l), 2), round(float(c), 2)]
@@ -289,7 +313,10 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         "low": {"price": round(float(bars["low"].min()), 2), "kst": kfmt(lo_ts, z),
                 "ts": int(lo_ts.timestamp()), "base_pct": bpct(float(bars["low"].min()))},
         "base": {"price": round(base_price, 2), "ts": int(base_row_ts.timestamp()),
-                 "kst": kfmt(base_row_ts, z), "time": base_label(us_date, s, z)},
+                 "kst": kfmt(base_row_ts, z), "kst_full": kfmt(base_row_ts, z, "%m/%d %H:%M"),
+                 "mode": base_mode, "name": base_name, "short": base_short, "note": base_note},
+        "open": {"price": round(open_price, 2), "ts": int(first_ts.timestamp()), "kst": kfmt(first_ts, z),
+                 "base_pct": bpct(open_price)},
         "refs": refs, "segments": segments,
         "mood": mood, "mood_word": mood_word, "conclusion": conclusion,
         "notices": notices,
