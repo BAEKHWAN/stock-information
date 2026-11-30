@@ -117,7 +117,7 @@
 
   <section class="card">
     <h2>주의할 점</h2>
-    <ul class="easy">
+    <ul class="easy" id="cautions">
       <li><b>선물 ≠ 지수.</b> 나스닥100 <em>선물</em>(NQ=F)은 나스닥100 지수를 미리 사고파는 계약이라, 지수와 값·움직임이 조금 달라요.</li>
       <li><b>야후 1분봉은 약 10분 늦게</b> 들어오고, 거래가 뜸한 시간이나 휴장 무렵에는 <b>빈 봉</b>이 생길 수 있어요. 기준 시각 봉이 비면 바로 앞 봉 값을 쓰고 카드에 적어 둬요.</li>
       <li>선물 마감은 미국 동부 17:00(한국 겨울 07:00 · 여름 06:00)이에요. 서머타임은 자동으로 맞춰요.</li>
@@ -183,6 +183,13 @@ const D = /*__DATA__*/null;
     <tr><th>비교 대상</th><td>선물 그날 마감가 — 한국시간 ${D.last.kst} 봉 종가 <b>${f2(D.last.price)}</b></td></tr>
     <tr><th>계산</th><td>(마감가 − 기준가) ÷ 기준가 × 100</td></tr>
     <tr><th>시간</th><td>모두 한국시간. 미국 시간은 서머타임을 자동 반영해요.</td></tr>`;
+
+  // 휴장·단축 거래일 주의
+  const extra = [];
+  if (D.holiday) extra.push(`<b>이날은 미국 '${esc(D.holiday)}' 휴장일</b>이라 선물만 짧게 거래됐어요. 평소보다 거래가 적어 움직임을 그대로 믿기 어려워요.`);
+  else if (D.early_close) extra.push(`<b>이날은 미국 단축 거래일</b>(조기 마감)이었어요. 선물 마지막 봉이 한국시간 ${D.last.kst}이라, 평소 마감(${D.futures_close_kst})이 아닌 이 값을 마감가로 썼어요.`);
+  if (D.refs.some(r => r.used === 'stale')) extra.push(`<b>기준 시각 무렵 야후 1분봉이 비어 있어</b> 가장 가까운 앞 봉 값으로 계산했어요. 이번 등락률은 참고만 하세요.`);
+  $('cautions').insertAdjacentHTML('afterbegin', extra.map(x => `<li>${x}</li>`).join(''));
 
   // 자랑 카드
   const shortDay = D.us_date_ko.replace(/^(\d+)월 (\d+)일/, '$1/$2');

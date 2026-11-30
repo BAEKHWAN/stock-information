@@ -201,8 +201,8 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         notices.append(f"이날({us_date.month}/{us_date.day}) 미국 증시는 '{holiday}' 휴장이었어요. "
                        "선물만 짧게 거래돼서 평소보다 움직임이 작을 수 있어요.")
     elif early_close:
-        notices.append(f"이날({us_date.month}/{us_date.day})은 미국 단축 거래일이라 선물이 한국시간 {kfmt(last_ts, z)}"
-                       f"(미국 동부 {last_ts.astimezone(z.us):%H:%M})에 일찍 끝났어요.")
+        notices.append(f"이날({us_date.month}/{us_date.day})은 미국 단축 거래일(조기 마감)이라 선물 마지막 봉이 "
+                       f"한국시간 {kfmt(last_ts, z)}(미국 동부 {last_ts.astimezone(z.us):%H:%M})이에요. 이 봉 종가를 마감가로 썼어요.")
 
     up_n = sum(1 for r in refs if r["diff"] > 0)
     dn_n = sum(1 for r in refs if r["diff"] < 0)

@@ -96,6 +96,10 @@ def main() -> int:
     payload = json.dumps(rep, ensure_ascii=False, separators=(",", ":"))
     (data_dir / "latest.json").write_text(payload, encoding="utf-8")
     (data_dir / "archive" / f"{us_date.isoformat()}.json").write_text(payload, encoding="utf-8")
+    # 야후에서 받은 원본 1분봉 (최근 7일만 받을 수 있어서 따로 보관, 시간은 UTC)
+    raw = all_bars.copy()
+    raw.index.name = "time_utc"
+    raw.to_csv(data_dir / "archive" / f"{us_date.isoformat()}.raw.csv", float_format="%.2f")
 
     tpl = (ROOT / "templates" / "index.template.html").read_text(encoding="utf-8")
     safe = payload.replace("</", "<\\/")
