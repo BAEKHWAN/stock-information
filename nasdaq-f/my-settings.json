@@ -14,6 +14,8 @@
   ],
 
   "chart_start_kst": "15:00",
+  "chart_base_kst": "15:00",
+  "_chart_base_설명": "차트의 0% 기준 = 이 시각(한국시간) 1분봉의 시가. 차트는 모두 이 시가 대비 %로 보여요.",
   "futures_close_et": "17:00",
   "us_regular_session_et": ["09:30", "16:00"],
 

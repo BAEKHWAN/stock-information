@@ -190,6 +190,18 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         segments.append({"from": a_name, "to": b_name, "diff": round(b - a, 2),
                          "pct": round((b - a) / a * 100 if a else 0, 2)})
 
+    # 차트 0% 기준: chart_base_kst 시각(없으면 그 뒤 첫 봉)의 시가
+    base_target = at(us_date, s.get("chart_base_kst", s["chart_start_kst"]), z.kr)
+    after = bars[bars.index >= base_target]
+    base_row_ts = (after.index[0] if not after.empty else bars.index[0]).to_pydatetime()
+    base_price = float(bars.loc[bars.index == base_row_ts, "open"].iloc[0])
+
+    def bpct(v: float) -> float:
+        return round((v / base_price - 1) * 100, 2) if base_price else 0.0
+
+    for r in refs:
+        r["base_pct"] = bpct(r["price"])
+
     hi_ts = bars["high"].idxmax().to_pydatetime()
     lo_ts = bars["low"].idxmin().to_pydatetime()
 
@@ -243,9 +255,14 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         "regular": {"open_ts": int(reg_open.timestamp()), "close_ts": int(reg_close.timestamp()),
                     "open_kst": kfmt(reg_open, z), "close_kst": kfmt(reg_close, z)},
         "futures_close_kst": kfmt(close_utc, z),
-        "last": {"price": round(last, 2), "ts": int(last_ts.timestamp()), "kst": kfmt(last_ts, z)},
-        "high": {"price": round(float(bars["high"].max()), 2), "kst": kfmt(hi_ts, z)},
-        "low": {"price": round(float(bars["low"].min()), 2), "kst": kfmt(lo_ts, z)},
+        "last": {"price": round(last, 2), "ts": int(last_ts.timestamp()), "kst": kfmt(last_ts, z),
+                 "base_pct": bpct(last)},
+        "high": {"price": round(float(bars["high"].max()), 2), "kst": kfmt(hi_ts, z),
+                 "ts": int(hi_ts.timestamp()), "base_pct": bpct(float(bars["high"].max()))},
+        "low": {"price": round(float(bars["low"].min()), 2), "kst": kfmt(lo_ts, z),
+                "ts": int(lo_ts.timestamp()), "base_pct": bpct(float(bars["low"].min()))},
+        "base": {"price": round(base_price, 2), "ts": int(base_row_ts.timestamp()),
+                 "kst": kfmt(base_row_ts, z), "time": s.get("chart_base_kst", s["chart_start_kst"])},
         "refs": refs, "segments": segments,
         "mood": mood, "mood_word": mood_word, "conclusion": conclusion,
         "notices": notices,

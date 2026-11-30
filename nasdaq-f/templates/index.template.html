@@ -47,6 +47,12 @@
   .lg-band{width:14px;height:10px;background:rgba(120,130,150,.18);border-radius:2px}
   .lg-up,.lg-dn{width:8px;height:12px;border-radius:2px}
   .lg-up{background:var(--up)} .lg-dn{background:var(--down)}
+  .lg-base{width:16px;border-top:2px solid #e0313b}
+  .plabel{position:absolute;right:calc(var(--ps,60px) + 2px);transform:translateY(-50%);font-size:11.5px;font-weight:700;
+    line-height:16px;padding:0 6px;border-radius:5px;white-space:nowrap;background:rgba(255,255,255,.94);color:var(--c);
+    box-shadow:0 0 0 1px var(--c) inset}
+  .plabel.base{background:#e0313b;color:#fff;box-shadow:none}
+  .plabel.last{background:#1b2130;color:#fff;box-shadow:none}
   ul.easy{margin:0;padding-left:20px} ul.easy li{margin:6px 0}
   table.basis{width:100%;border-collapse:collapse;font-size:14px}
   table.basis th,table.basis td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -70,6 +76,7 @@
     .num .pct{font-size:30px}
     .chartbox{height:320px}
     .vlabel{font-size:11px}
+    .plabel{font-size:10.5px;padding:0 4px}
     table.basis th{width:34%}
     .share .s-row b small{display:block;text-align:right;font-size:12px}
   }
@@ -174,27 +181,48 @@ const D = /*__DATA__*/null;
     차트: <a href="https://www.tradingview.com/lightweight-charts/" target="_blank" rel="noopener">TradingView Lightweight Charts™</a> (Apache-2.0)<br>
     © ${esc(D.site_name)} · 투자 권유가 아닌 참고 자료예요.`;
 
-  // 차트
+  // 차트 — 모두 '기준 시각 시가 대비 %'로 그린다 (지수 숫자는 차트에 안 보임)
   const LC = window.LightweightCharts;
   const el = $('chart');
+  const B = D.base.price;
+  const P = v => (v / B - 1) * 100;
+  const pctTxt = v => (v > 0.0049 ? '+' : v < -0.0049 ? '−' : '') + Math.abs(v).toFixed(2) + '%';
   const chart = LC.createChart(el, {
     autoSize: true,
     layout: { background: { color: '#ffffff' }, textColor: '#636b7c', fontSize: 12,
               fontFamily: getComputedStyle(document.body).fontFamily },
     grid: { vertLines: { color: '#f0f2f6' }, horzLines: { color: '#f0f2f6' } },
-    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.06 } },
+    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.14, bottom: 0.08 } },
     timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4, minBarSpacing: 0.1 },
     crosshair: { mode: 0 },
-    localization: { locale: 'ko-KR', priceFormatter: p => f2(p) },
+    localization: { locale: 'ko-KR', priceFormatter: pctTxt },
   });
   const series = chart.addSeries(LC.CandlestickSeries, {
     upColor: D.colors.up, downColor: D.colors.down, borderVisible: false,
     wickUpColor: D.colors.up, wickDownColor: D.colors.down,
+    lastValueVisible: false, priceLineVisible: false,
+    priceFormat: { type: 'custom', formatter: pctTxt, minMove: 0.01 },
   });
   const times = D.bars.map(b => b[0]);
-  series.setData(D.bars.map(b => ({ time: b[0] + KST_OFF, open: b[1], high: b[2], low: b[3], close: b[4] })));
-  D.refs.forEach(r => series.createPriceLine({ price: r.price, color: '#1b2130', lineWidth: 1, lineStyle: 2,
-    axisLabelVisible: true, title: r.time }));
+  series.setData(D.bars.map(b => ({ time: b[0] + KST_OFF, open: P(b[1]), high: P(b[2]), low: P(b[3]), close: P(b[4]) })));
+
+  // 가로선 + 오른쪽 라벨 (라벨은 겹치지 않게 따로 그림)
+  const marks = [
+    { v: 0, name: `시가 ${D.base.time}`, color: '#e0313b', solid: true, kind: 'base' },
+    { v: D.high.base_pct, name: `고가 ${D.high.kst}`, color: D.colors.up, kind: 'hl' },
+    { v: D.low.base_pct, name: `저가 ${D.low.kst}`, color: D.colors.down, kind: 'hl' },
+    { v: D.last.base_pct, name: `종가 ${D.last.kst}`, color: '#1b2130', kind: 'last' },
+    ...D.refs.map(r => ({ v: r.base_pct, name: `${r.time} ${r.short}`, color: '#1b2130', kind: 'ref' })),
+  ];
+  marks.forEach(m => series.createPriceLine({
+    price: m.v, color: m.color, axisLabelVisible: false, title: '',
+    lineWidth: m.kind === 'base' ? 2 : 1,
+    lineStyle: m.kind === 'base' || m.kind === 'last' ? 0 : m.kind === 'hl' ? 1 : 2,
+  }));
+  if (LC.createSeriesMarkers) LC.createSeriesMarkers(series, [
+    { time: D.high.ts + KST_OFF, position: 'aboveBar', color: D.colors.up, shape: 'arrowDown', size: 0.8 },
+    { time: D.low.ts + KST_OFF, position: 'belowBar', color: D.colors.down, shape: 'arrowUp', size: 0.8 },
+  ].sort((a, b) => a.time - b.time));
   chart.timeScale().fitContent();
 
   // 시각(UTC 초) → 화면 x 좌표. 봉이 없는 시각은 앞뒤 봉 사이를 나눠서 구함.
@@ -214,6 +242,7 @@ const D = /*__DATA__*/null;
   }
   function draw() {
     const ov = $('overlay'), w = chart.timeScale().width();
+    const plotH = el.clientHeight - 28;
     let h = '';
     const a = Math.max(0, xOf(D.regular.open_ts) ?? 0), b = Math.min(w, xOf(D.regular.close_ts) ?? w);
     if (b > a) h += `<div class="band" style="left:${a}px;width:${b - a}px"></div>
@@ -224,9 +253,24 @@ const D = /*__DATA__*/null;
       if (x == null || x < 0 || x > w) return;
       const flip = x > w - 120;
       h += `<div class="vline" style="left:${x}px"></div>
-        <div class="vlabel ${cls(r.diff)}${flip ? ' l' : ''}" style="left:${flip ? x - 3 : x + 3}px;top:${4 + i * 22}px">${r.time}${narrow ? '' : ' ' + esc(r.short)} ${sgn(r.pct)}%</div>`;
+        <div class="vlabel ${cls(r.base_pct)}${flip ? ' l' : ''}" style="left:${flip ? x - 3 : x + 3}px;top:${4 + i * 22}px">${r.time}${narrow ? '' : ' ' + esc(r.short)} ${pctTxt(r.base_pct)}</div>`;
+    });
+    // 오른쪽 라벨: 값 위치에 두되, 겹치면 위아래로 밀어 18px 간격 유지
+    const GAP = 18;
+    const items = marks.map(m => ({ ...m, y: series.priceToCoordinate(m.v) })).filter(m => m.y != null)
+      .sort((p, q) => p.y - q.y);
+    items.forEach((m, i) => { m.ly = Math.max(m.y, i ? items[i - 1].ly + GAP : GAP / 2); });
+    for (let i = items.length - 1; i >= 0; i--) {
+      const max = i === items.length - 1 ? plotH - GAP / 2 : items[i + 1].ly - GAP;
+      if (items[i].ly > max) items[i].ly = max;
+    }
+    items.forEach(m => {
+      const txt = m.kind === 'base' ? (narrow ? '시가 0%' : `시가 0% (${D.base.time})`)
+        : narrow && m.kind !== 'hl' ? `${m.name.split(' ')[0]} ${pctTxt(m.v)}` : `${m.name} ${pctTxt(m.v)}`;
+      h += `<div class="plabel ${m.kind}" style="top:${m.ly}px;--c:${m.color}">${esc(txt)}</div>`;
     });
     ov.innerHTML = h;
+    ov.style.setProperty('--ps', chart.priceScale('right').width() + 'px');
   }
   chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(draw));
   let lastW = 0;
@@ -234,8 +278,10 @@ const D = /*__DATA__*/null;
   setTimeout(draw, 0);
 
   $('legend').innerHTML = `
+    <span><b>% = ${D.base.time} 시가 대비</b></span>
+    <span><i class="lg-base"></i>시가 0%</span>
     <span><i class="lg-up"></i>상승 봉</span><span><i class="lg-dn"></i>하락 봉</span>
-    <span><i class="lg-dash"></i>기준 시각(${D.refs.map(r => r.time).join(' · ')}) · 기준가 점선</span>
+    <span><i class="lg-dash"></i>기준 시각(${D.refs.map(r => r.time).join(' · ')})</span>
     <span><i class="lg-band"></i>나스닥 정규장</span>`;
 })();
 </script>
