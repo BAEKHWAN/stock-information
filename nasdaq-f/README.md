@@ -9,7 +9,7 @@
 ## 흐름
 
 ```
-GitHub Actions (매일 한국 07:10, 월~금)
+GitHub Actions (저장소 BAEKHWAN/stock-information, 매일 한국 07:10, 월~금)
   → scripts/make_report.py : 야후 1분봉 받기 → 계산 → index.html · chart.png · data/
   → 커밋·푸시 → Vercel 자동 배포
   → scripts/send_telegram.py : 텔레그램 전송
@@ -47,7 +47,7 @@ GitHub Actions (매일 한국 07:10, 월~금)
 3. Claude에게 "넣었어" 라고만 말해 주세요. 값은 보지 않고 들어갔는지만 확인해요.
 
 ### ④ GitHub 저장소 Secrets (자동 실행용)
-GitHub → `BAEKHWAN/nasdaq-f` → 위쪽 **Settings** → 왼쪽 **Secrets and variables → Actions** →
+GitHub → `BAEKHWAN/stock-information` → 위쪽 **Settings** → 왼쪽 **Secrets and variables → Actions** →
 초록 **New repository secret** 버튼을 두 번 눌러 아래처럼 넣기:
 
 | Name 칸 | Secret 칸 |
@@ -57,10 +57,12 @@ GitHub → `BAEKHWAN/nasdaq-f` → 위쪽 **Settings** → 왼쪽 **Secrets and 
 
 ### ⑤ Vercel 연결
 1. https://vercel.com 로그인 → 오른쪽 위 **Add New… → Project**
-2. **Import Git Repository** 목록에서 `nasdaq-f` 옆 **Import**
-   (목록에 없으면 **Adjust GitHub App Permissions** → `nasdaq-f` 저장소 허용 → Save)
-3. **Project Name**: `nasdaq-f` · **Framework Preset**: `Other` · Build/Output 설정은 그대로
-4. **Deploy** 누르기 → 끝나면 주소가 `https://nasdaq-f.vercel.app` 인지 확인
+2. **Import Git Repository** 목록에서 `stock-information` 옆 **Import**
+   (목록에 없으면 **Adjust GitHub App Permissions** → `stock-information` 저장소 허용 → Save)
+3. **Project Name** 칸: `nasdaq-f`
+4. **Root Directory** 옆 **Edit** → `nasdaq-f` 폴더 선택 → **Continue**
+5. **Framework Preset**: `Other` · Build and Output Settings는 그대로
+6. **Deploy** 누르기 → 끝나면 주소가 `https://nasdaq-f.vercel.app` 인지 확인
    (다르면 Claude에게 알려 주면 `my-settings.json`의 `site_url`을 고쳐요)
 
 ## 내 PC에서 직접 돌려 보기

@@ -30,20 +30,29 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 EMAIL_OK = re.compile(r"(@users\.noreply\.github\.com|@anthropic\.com|@example\.(com|org)|@tradingview\.com)$", re.I)
 
 
+def repo_top() -> Path:
+    out = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=ROOT, capture_output=True, text=True)
+    return Path(out.stdout.strip()) if out.returncode == 0 and out.stdout.strip() else ROOT
+
+
+TOP = repo_top()  # 저장소 맨 위 (stock-information). 저장소 전체 파일을 검사한다.
+
+
 def git_files(staged: bool) -> list[str]:
     if staged:
         cmd = ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"]
     else:
         cmd = ["git", "ls-files", "--cached", "--others", "--exclude-standard"]
-    out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8")
+    out = subprocess.run(cmd, cwd=TOP, capture_output=True, text=True, encoding="utf-8")
     return [x for x in out.stdout.splitlines() if x.strip()]
 
 
 def env_values() -> list[str]:
-    """.env 안의 실제 값들(6자 이상). 이 값이 다른 파일에 섞였는지도 본다."""
-    p = ROOT / ".env"
+    """각 폴더 .env 안의 실제 값들(6자 이상). 이 값이 다른 파일에 섞였는지도 본다."""
     vals = []
-    if p.exists():
+    for p in [TOP / ".env", *TOP.glob("*/.env")]:
+        if not p.is_file():
+            continue
         for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
                 v = line.split("=", 1)[1].strip().strip('"').strip("'")
@@ -62,7 +71,7 @@ def main() -> int:
         if BLOCKED_NAMES.search(name) and Path(name).name not in ALLOWED_NAMES:
             problems.append(f"{name}: 올리면 안 되는 파일 이름이에요 (.env·키 파일)")
             continue
-        p = ROOT / name
+        p = TOP / name
         if not p.is_file() or p.stat().st_size > 3_000_000:
             continue
         try:

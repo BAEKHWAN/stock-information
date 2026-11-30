@@ -1,0 +1,18 @@
+# 저장소 공통: 비밀 값은 어느 폴더에서든 절대 올리지 않기
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+
+# 파이썬
+.venv/
+__pycache__/
+*.pyc
+
+# 기타
+.vercel
+.DS_Store
+Thumbs.db
+.claude/settings.local.json

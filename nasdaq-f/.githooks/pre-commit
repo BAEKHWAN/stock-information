@@ -1,7 +1,8 @@
 #!/bin/sh
-# 커밋 전에 비밀 값·개인 정보 검사 (scripts/check_secrets.py)
-cd "$(git rev-parse --show-toplevel)" || exit 1
+# 커밋 전에 저장소 전체에서 비밀 값·개인 정보 검사 (nasdaq-f/scripts/check_secrets.py)
+TOP="$(git rev-parse --show-toplevel)" || exit 1
+cd "$TOP/nasdaq-f" || exit 1
 for PY in .venv/Scripts/python.exe .venv/bin/python python3 python; do
-  if command -v "$PY" >/dev/null 2>&1 || [ -x "$PY" ]; then break; fi
+  if [ -x "$PY" ] || command -v "$PY" >/dev/null 2>&1; then break; fi
 done
 exec "$PY" scripts/check_secrets.py --staged
