@@ -117,7 +117,7 @@ def main() -> int:
     print("—" * 30)
     print(rep["conclusion"])
     for r in rep["refs"]:
-        print(f"  {r['label']} {r['time']} 기준가 {r['price']:,.2f} → 마감 {rep['last']['price']:,.2f} "
+        print(f"  {r['label']} {r['time']} 값 {r['price']:,.2f} vs 시가({rep['base']['time']}) {rep['base']['price']:,.2f} "
               f"= {r['diff']:+,.2f}pt ({r['pct']:+.2f}%) [{r['used']}]")
     for n in rep["notices"]:
         print("  ※", n)

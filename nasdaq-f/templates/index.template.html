@@ -32,6 +32,7 @@
   .num .pct{font-size:34px;font-weight:800;letter-spacing:-.02em;line-height:1.2;margin-top:6px}
   .num .pt{font-size:16px;font-weight:700;margin-top:2px}
   .num .warn{font-size:13px;color:var(--note-ink);background:var(--note);border-radius:8px;padding:6px 10px;margin-top:10px}
+  .basenote{font-size:13px;color:var(--sub);margin:8px 2px 0}
   .up{color:var(--up)} .down{color:var(--down)} .flat{color:var(--flat)}
   .chartbox{position:relative;height:400px;margin-top:6px}
   #chart{position:absolute;inset:0}
@@ -93,6 +94,7 @@
   <div id="notices"></div>
 
   <section class="grid2" id="nums"></section>
+  <p class="basenote" id="basenote"></p>
 
   <section class="card">
     <h2>어젯밤 1분봉 (한국시간)</h2>
@@ -141,7 +143,7 @@ const D = /*__DATA__*/null;
 
   $('nums').innerHTML = D.refs.map(r => `
     <div class="card num">
-      <div class="lbl">${esc(r.label)} ${r.time} 대비</div>
+      <div class="lbl">${r.time} ${esc(r.short)} · 시가 대비</div>
       <div class="pct ${cls(r.diff)}">${sgn(r.pct)}%</div>
       <div class="pt ${cls(r.diff)}">${sgn(r.diff)} 포인트</div>
       ${r.note ? `<div class="warn">${esc(r.note)}</div>` : ''}
@@ -150,9 +152,12 @@ const D = /*__DATA__*/null;
   $('basis').innerHTML = `
     <tr><th>종목</th><td>${esc(D.ticker_name)} (야후 코드 ${esc(D.ticker)}) · 1분봉</td></tr>
     ${D.refs.map(r => `<tr><th>기준 ${r.time}</th><td>${esc(r.label)} 시각 — 한국시간 ${r.time} 1분봉 종가 <b>${f2(r.price)}</b>${r.used !== 'exact' ? ` <span class="flat">(실제로 쓴 봉: ${r.bar_kst})</span>` : ''}</td></tr>`).join('')}
-    <tr><th>비교 대상</th><td>선물 그날 마감가 — 한국시간 ${D.last.kst} 봉 종가 <b>${f2(D.last.price)}</b></td></tr>
-    <tr><th>계산</th><td>(마감가 − 기준가) ÷ 기준가 × 100</td></tr>
+    <tr><th>시가 (0%)</th><td>한국시간 ${D.base.time} 1분봉 시가 <b>${f2(D.base.price)}</b>${D.base.kst !== D.base.time ? ` <span class="flat">(실제로 쓴 봉: ${D.base.kst})</span>` : ''}</td></tr>
+    <tr><th>계산</th><td>(그 시각 값 − 시가) ÷ 시가 × 100 — 위 카드, 차트, 텔레그램 모두 같은 방식</td></tr>
+    <tr><th>종가</th><td>한국시간 ${D.last.kst} 봉 종가 <b>${f2(D.last.price)}</b> · 시가 대비 ${sgn(D.last.base_pct)}%</td></tr>
     <tr><th>시간</th><td>모두 한국시간. 미국 시간은 서머타임을 자동 반영해요.</td></tr>`;
+
+  $('basenote').innerHTML = `<b>% = 한국시간 ${D.base.time} 시가 대비</b> · 카드와 차트 라벨은 같은 값이에요.`;
 
   // 휴장·단축 거래일 주의
   const extra = [];
@@ -166,12 +171,13 @@ const D = /*__DATA__*/null;
   $('share').innerHTML = `
     <div class="s-brand">${esc(D.site_name)}</div>
     <div class="s-title">${esc(D.ticker_name)} · ${shortDay} 거래분 · ${esc(D.mood_word)}</div>
-    ${D.refs.map(r => `<div class="s-row"><span>${esc(r.short)}(${r.time}) 대비</span><b class="s-${cls(r.diff)}">${sgn(r.pct)}% <small>(${sgn(r.diff)}pt)</small></b></div>`).join('')}
-    <div class="s-row"><span>마감가 (${D.last.kst})</span><b>${f2(D.last.price)}</b></div>
-    <div class="s-foot">${esc(D.site_url.replace(/^https?:\/\//,''))} · 매일 아침 7시 10분 업데이트</div>`;
+    ${D.refs.map(r => `<div class="s-row"><span>${r.time} ${esc(r.short)} · 시가 대비</span><b class="s-${cls(r.diff)}">${sgn(r.pct)}% <small>(${sgn(r.diff)}pt)</small></b></div>`).join('')}
+    <div class="s-row"><span>종가 (${D.last.kst}) · 시가 대비</span><b class="s-${cls(D.last.base_pct)}">${sgn(D.last.base_pct)}%</b></div>
+    <div class="s-foot">% = 한국시간 ${D.base.time} 시가 대비 · ${esc(D.site_url.replace(/^https?:\/\//,''))} · 매일 아침 7시 10분 업데이트</div>`;
   const shareText = [`📊 ${D.ticker_name} (${shortDay} 거래분) — ${D.mood_word}`,
-    ...D.refs.map(r => `• ${r.short}(${r.time}) 대비 ${sgn(r.pct)}% (${sgn(r.diff)}pt)`),
-    `• 마감가 ${f2(D.last.price)} (${D.last.kst})`, `— ${D.site_name} ${D.site_url}`].join('\n');
+    ...D.refs.map(r => `• ${r.time} ${r.short} · 시가 대비 ${sgn(r.pct)}% (${sgn(r.diff)}pt)`),
+    `• 종가(${D.last.kst}) · 시가 대비 ${sgn(D.last.base_pct)}%`, `(% = 한국시간 ${D.base.time} 시가 대비)`,
+    `— ${D.site_name} ${D.site_url}`].join('\n');
   $('copy').onclick = async () => {
     try { await navigator.clipboard.writeText(shareText); $('copy').textContent = '복사했어요 ✓'; }
     catch(e){ prompt('아래 글을 복사하세요', shareText); }

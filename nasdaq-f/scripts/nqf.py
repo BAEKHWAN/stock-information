@@ -199,8 +199,13 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
     def bpct(v: float) -> float:
         return round((v / base_price - 1) * 100, 2) if base_price else 0.0
 
+    # 카드·텔레그램 숫자 = 기준 시각 값이 시가보다 얼마나 높/낮은지 (BH 요청, 2026-12-01)
+    # 예전 방식(그 시각 → 마감 등락)은 close_diff/close_pct 로 남겨 둔다.
     for r in refs:
+        r["close_diff"], r["close_pct"] = r["diff"], r["pct"]
         r["base_pct"] = bpct(r["price"])
+        r["pct"] = r["base_pct"]
+        r["diff"] = round(r["price"] - base_price, 2)
 
     hi_ts = bars["high"].idxmax().to_pydatetime()
     lo_ts = bars["low"].idxmin().to_pydatetime()
@@ -216,27 +221,28 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         notices.append(f"이날({us_date.month}/{us_date.day})은 미국 단축 거래일(조기 마감)이라 선물 마지막 봉이 "
                        f"한국시간 {kfmt(last_ts, z)}(미국 동부 {last_ts.astimezone(z.us):%H:%M})이에요. 이 봉 종가를 마감가로 썼어요.")
 
+    base_hhmm = s.get("chart_base_kst", s["chart_start_kst"])
     up_n = sum(1 for r in refs if r["diff"] > 0)
     dn_n = sum(1 for r in refs if r["diff"] < 0)
     if up_n == len(refs):
-        mood, mood_word = "up", "밤사이 상승"
+        mood, mood_word = "up", "시가보다 높음"
     elif dn_n == len(refs):
-        mood, mood_word = "down", "밤사이 하락"
+        mood, mood_word = "down", "시가보다 낮음"
     elif up_n == 0 and dn_n == 0:
-        mood, mood_word = "flat", "밤사이 보합"
+        mood, mood_word = "flat", "시가와 같음"
     else:
         mood, mood_word = "mixed", "기준에 따라 엇갈림"
 
     def move(r, last_one: bool) -> str:
-        who = f"{r['short']}({r['time']})"
+        who = f"{r['short']}({r['time']})에"
         if r["diff"] > 0:
-            return f"{who}보다 {abs(r['pct']):.2f}% " + ("올랐어요" if last_one else "올랐고")
+            return f"{who} {abs(r['pct']):.2f}% " + ("높았어요" if last_one else "높았고")
         if r["diff"] < 0:
-            return f"{who}보다 {abs(r['pct']):.2f}% " + ("내렸어요" if last_one else "내렸고")
-        return f"{who}와 " + ("같았어요" if last_one else "같았고")
+            return f"{who} {abs(r['pct']):.2f}% " + ("낮았어요" if last_one else "낮았고")
+        return f"{who} " + ("같았어요" if last_one else "같았고")
 
     parts = [move(r, i == len(refs) - 1) for i, r in enumerate(refs)]
-    conclusion = josa(s["ticker_name"], "은", "는") + " 밤사이 " + ", ".join(parts) + "."
+    conclusion = (josa(s["ticker_name"], "은", "는") + f" {base_hhmm} 시가보다 " + ", ".join(parts) + ".")
 
     close_kst_date = last_ts.astimezone(z.kr).date()
     bar_rows = [[int(ts.timestamp()), round(float(o), 2), round(float(h), 2), round(float(l), 2), round(float(c), 2)]
