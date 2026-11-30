@@ -68,14 +68,13 @@ def render(rep: dict, out: Path) -> None:
 
     hi, lo, last, st = rep["high"], rep["low"], rep["last"], rep.get("settle")
     col = lambda v: up if v > 0 else down if v < 0 else sub
-    pts = []
-    if base.get("mode") != "session" and "open" in rep:
-        pts.append(("O", rep["open"]["ts"], rep["open"]["base_pct"], "#b45309", 0))
-    pts += [("H", hi["ts"], hi["base_pct"], up, -1), ("L", lo["ts"], lo["base_pct"], down, 1)]
-    pts += [(r["time"], r["target_ts"], r["base_pct"], col(r["base_pct"]), 0) for r in rep["refs"]]
+    # 색: H 빨강 · 15:30/20:00 녹색 · L 파랑 · C/E 검정 (BH 요청)
+    green, black = "#16a34a", ink
+    pts = [("H", hi["ts"], hi["base_pct"], up, -1), ("L", lo["ts"], lo["base_pct"], down, 1)]
+    pts += [(r["time"], r["target_ts"], r["base_pct"], green, 0) for r in rep["refs"]]
     if st:
-        pts.append(("C", st["ts"], st["base_pct"], "#7c3aed", 0))
-    pts.append(("E", last["ts"], last["base_pct"], "#4b5262", 0))
+        pts.append(("C", st["ts"], st["base_pct"], black, 0))
+    pts.append(("E", last["ts"], last["base_pct"], black, 0))
 
     ymin, ymax = min(ys + [p[2] for p in pts] + [0]), max(ys + [p[2] for p in pts] + [0])
     span = (ymax - ymin) or 0.5
@@ -99,7 +98,7 @@ def render(rep: dict, out: Path) -> None:
     fig.text(0.015, 0.965, f"{rep['site_name']} · 전일 나스닥 100 선물", fontsize=12.5, fontweight="bold", color=ink, va="top")
     fig.text(0.015, 0.915, f"미국 {rep['us_date_ko']} 거래분 · 한국시간 · % = {base['name']}({base['kst_full']}) 대비",
              fontsize=8.5, color=sub, va="top")
-    fig.text(0.015, 0.025, f"O 시가 · H 고가 · L 저가 · C 클로즈(정산가) · E 마감({last['kst']}) · 검은 실선 = {base['short']} 0%",
+    fig.text(0.015, 0.025, f"H 고가 · L 저가 · C 클로즈(정산가) · E 마감({last['kst']}) · 검은 실선 = {base['short']} 0%",
              fontsize=7.5, color=sub, va="bottom")
     fig.subplots_adjust(left=0.02, right=0.98, top=0.86, bottom=0.11)
 
@@ -118,7 +117,7 @@ def render(rep: dict, out: Path) -> None:
             d0 = -1 if (v - min(win)) >= (max(win) - v) else 1
         best = None
         for d in (d0, -d0):
-            for dx in (0, BW + 6, -(BW + 6)):
+            for dx in (0,):  # 선은 항상 수직: 라벨은 점 바로 위/아래
                 for ln in range(30, 170, 24):
                     cx = min(max(px + dx, bb.x0 + BW / 2 + 2), bb.x1 - BW / 2 - 2)
                     cy = py + ln + BH / 2 if d < 0 else py - ln - BH / 2   # d<0 = 위(픽셀 y 증가)
@@ -136,10 +135,14 @@ def render(rep: dict, out: Path) -> None:
         placed.append(best)
         lx, ly = fig.transFigure.inverted().transform(best)
         ax.plot([_dt(t_)], [v], marker="o", ms=5.5, mfc="white", mec=c, mew=1.8, zorder=6)
-        ax.annotate(n + chr(10) + _pct(v), xy=(_dt(t_), v), xycoords="data",
+        # 화살표는 점에서 수직으로 (라벨이 가장자리에서 밀려도 선은 점의 x 그대로)
+        tail_y = best[1] - BH / 2 if best[1] > py else best[1] + BH / 2
+        tx, ty = fig.transFigure.inverted().transform((px, tail_y))
+        ax.annotate("", xy=(_dt(t_), v), xycoords="data", xytext=(tx, ty), textcoords="figure fraction",
+                    arrowprops=dict(arrowstyle="-|>", color=c, lw=1.1, shrinkA=0, shrinkB=4), zorder=6)
+        ax.annotate(n + chr(10) + _pct(v), xy=(lx, ly), xycoords="figure fraction",
                     xytext=(lx, ly), textcoords="figure fraction", ha="center", va="center",
                     fontsize=8.5, fontweight="bold", color=c, linespacing=1.1, zorder=7,
-                    bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="none", alpha=0.92),
-                    arrowprops=dict(arrowstyle="-|>", color=c, lw=1.1, shrinkA=2, shrinkB=4))
+                    bbox=dict(boxstyle="round,pad=0.25", fc="white", ec="none", alpha=0.92))
     fig.savefig(out, facecolor="white")
     plt.close(fig)
