@@ -133,6 +133,41 @@ def fetch_bars(ticker: str, start_utc: datetime, end_utc: datetime) -> pd.DataFr
     return df.sort_index()
 
 
+def fetch_daily_close(ticker: str, d_from: date, d_to: date) -> dict:
+    """야후 일봉 Close (선물은 거래일별 정산가). {미국 거래일: 값}"""
+    import yfinance as yf
+
+    try:
+        df = yf.Ticker(ticker).history(start=d_from.isoformat(), end=(d_to + timedelta(days=2)).isoformat(),
+                                       interval="1d", auto_adjust=False, actions=False)
+    except Exception:
+        return {}
+    if df is None or df.empty:
+        return {}
+    return {pd.Timestamp(i).date(): float(c) for i, c in zip(df.index, df["Close"]) if pd.notna(c)}
+
+
+def settlement(us_date: date, all_bars: pd.DataFrame, daily: dict, s: dict, z: Zones,
+               session_last: float | None = None) -> dict | None:
+    """us_date 세션의 클로즈(정산가, 미국 동부 settle_et).
+    야후 일봉 Close 를 쓰고, 없거나 '마지막 거래가'와 같아 아직 정산 전으로 보이면 1분봉 정산 직전 봉 종가로 대신한다."""
+    ts = at(us_date, s.get("settle_et", "16:00"), z.us)
+    before = all_bars[all_bars.index < ts]
+    bar_close = float(before["close"].iloc[-1]) if not before.empty else None
+    bar_ts = before.index[-1].to_pydatetime() if not before.empty else None
+    after = all_bars[all_bars.index >= ts]
+    bar_open = float(after["open"].iloc[0]) if not after.empty else None
+    val, src = daily.get(us_date), "daily"
+    if val is None or (session_last is not None and abs(val - session_last) < 1e-9 and bar_close is not None):
+        val, src = bar_close, "bar"
+    if val is None:
+        return None
+    return {"price": round(val, 2), "ts": int(ts.timestamp()), "kst": kfmt(ts, z),
+            "kst_full": kfmt(ts, z, "%m/%d %H:%M"), "source": src,
+            "bar_close": bar_close, "bar_open": bar_open,
+            "bar_kst": kfmt(bar_ts, z) if bar_ts else None}
+
+
 def kfmt(dt_utc: datetime, z: Zones, fmt: str = "%H:%M") -> str:
     return dt_utc.astimezone(z.kr).strftime(fmt)
 
@@ -157,7 +192,7 @@ def window(bars: pd.DataFrame, us_date: date, s: dict, z: Zones) -> pd.DataFrame
 
 
 def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
-                 now_utc: datetime, notices: list[str] | None = None) -> dict:
+                 now_utc: datetime, notices: list[str] | None = None, daily: dict | None = None) -> dict:
     """1분봉과 설정으로 화면·텔레그램에 쓸 숫자를 모두 만든다.
     all_bars 에는 기준 시각 봉이 비었을 때를 대비해 앞 거래일 봉까지 들어 있다."""
     notices = list(notices or [])
@@ -212,26 +247,34 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
                          "pct": round((b - a) / a * 100 if a else 0, 2)})
 
     # 차트 0% 기준 (my-settings.json chart_base_kst)
-    #  "prev_close" = 전날 선물 종가(직전 세션 마지막 봉 종가), "session" = 세션 첫 봉 시가, "HH:MM" = 그 시각 봉 시가
+    #  "prev_close" = 전날 클로즈(정산가, 미국 동부 settle_et=16:00 / 한국 겨울 06:00·여름 05:00)
+    #  "session" = 세션 첫 봉 시가, "HH:MM" = 그 한국시간 봉 시가
+    daily = daily or {}
     base_mode = s.get("chart_base_kst", "prev_close")
     sess_open = session_open_utc(us_date, s, z)
     first_ts = bars.index[0].to_pydatetime()
     open_price = float(bars["open"].iloc[0])
     base_note = ""
     base_row_ts = None
-    if base_mode == "prev_close":
-        prev = all_bars[all_bars.index < sess_open]
-        if not prev.empty:
-            base_row_ts = prev.index[-1].to_pydatetime()
-            base_price = float(prev["close"].iloc[-1])
-            expected = session_close_utc(previous_weekday(us_date), s, z) - timedelta(minutes=1)
-            if base_row_ts < expected - timedelta(minutes=2):
-                base_note = (f"전일 마지막 봉({kfmt(expected, z, '%m/%d %H:%M')})이 비어 있어 바로 앞 "
-                             f"{kfmt(base_row_ts, z, '%m/%d %H:%M')} 봉 종가를 전일 종가로 썼어요.")
-            base_name, base_short = "전일 종가", "전일 종가"
+    prev_date = max([d for d in daily if d < us_date], default=previous_weekday(us_date))
+    prev_settle = settlement(prev_date, all_bars, daily, s, z)
+    tail = all_bars.iloc[0:0]
+    if base_mode == "prev_close" and prev_settle:
+        base_price = prev_settle["price"]
+        base_row_ts = datetime.fromtimestamp(prev_settle["ts"], UTC)
+        base_name, base_short = "전일 클로즈", "전일 클로즈"
+        if prev_settle["source"] == "daily":
+            base_note = (f"0% 기준은 야후 일봉의 {prev_date.month}/{prev_date.day} 정산가(Close) {base_price:,.2f}예요. "
+                         f"1분봉 {prev_settle['bar_kst']} 종가({prev_settle['bar_close']:,.2f})"
+                         + (f"·{prev_settle['kst']} 시가({prev_settle['bar_open']:,.2f})" if prev_settle['bar_open'] else "")
+                         + "와 조금 다를 수 있어요. 정산가는 마감 직전 짧은 구간의 평균으로 정해져요.")
         else:
-            base_mode = "session"
-            base_note = "전일 종가 봉을 받지 못해 세션 첫 봉 시가를 0%로 썼어요."
+            base_note = (f"야후 일봉 정산가가 없어 1분봉 {prev_settle['bar_kst']} 종가를 전일 클로즈로 썼어요 (정산가와 조금 다를 수 있어요).")
+        # 전날 클로즈 뒤 ~ 전날 세션 마감까지의 봉 (차트 왼쪽에 함께 그림)
+        tail = all_bars[(all_bars.index >= base_row_ts) & (all_bars.index < sess_open)]
+    elif base_mode == "prev_close":
+        base_mode = "session"
+        notices.append("전일 클로즈 값을 받지 못해 세션 첫 봉 시가를 0%로 썼어요.")
     if base_row_ts is None:
         base_target = kst_point(us_date, base_mode, s, z)
         after = bars[bars.index >= base_target]
@@ -239,8 +282,23 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         base_price = float(bars.loc[bars.index == base_row_ts, "open"].iloc[0])
         base_name = f"{kfmt(base_row_ts, z)} 시가"
         base_short = "시가"
-    if base_note:
-        notices.append(base_note)
+
+    # 이번 세션 클로즈(정산가) → 마감, 전날 클로즈 → 전날 마감
+    cur_settle = settlement(us_date, all_bars, daily, s, z, session_last=last)
+    if cur_settle and cur_settle["ts"] > int(last_ts.timestamp()):
+        cur_settle = None  # 조기 마감 등으로 정산 시각 전에 거래가 끝난 날
+    if cur_settle:
+        cur_settle["to_last_diff"] = round(last - cur_settle["price"], 2)
+        cur_settle["to_last_pct"] = round((last / cur_settle["price"] - 1) * 100, 2)
+        if cur_settle["source"] == "bar":
+            notices.append(f"이번 클로즈(정산가)가 아직 야후 일봉에 없어 1분봉 {cur_settle['bar_kst']} 종가로 대신했어요.")
+    prev_tail = None
+    if prev_settle and not tail.empty:
+        pl = float(tail["close"].iloc[-1])
+        prev_tail = {"settle": prev_settle["price"], "settle_kst": prev_settle["kst_full"],
+                     "last": round(pl, 2), "last_kst": kfmt(tail.index[-1].to_pydatetime(), z, "%m/%d %H:%M"),
+                     "diff": round(pl - prev_settle["price"], 2),
+                     "pct": round((pl / prev_settle["price"] - 1) * 100, 2)}
 
     def bpct(v: float) -> float:
         return round((v / base_price - 1) * 100, 2) if base_price else 0.0
@@ -290,8 +348,9 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
     conclusion = (josa(s["ticker_name"], "은", "는") + f" {base_name}보다 " + ", ".join(parts) + ".")
 
     close_kst_date = last_ts.astimezone(z.kr).date()
+    draw = pd.concat([tail, bars]) if not tail.empty else bars
     bar_rows = [[int(ts.timestamp()), round(float(o), 2), round(float(h), 2), round(float(l), 2), round(float(c), 2)]
-                for ts, o, h, l, c in zip(bars.index, bars["open"], bars["high"], bars["low"], bars["close"])]
+                for ts, o, h, l, c in zip(draw.index, draw["open"], draw["high"], draw["low"], draw["close"])]
 
     return {
         "site_name": s["site_name"], "page_title": s["page_title"], "site_url": s["site_url"],
@@ -315,6 +374,9 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         "base": {"price": round(base_price, 2), "ts": int(base_row_ts.timestamp()),
                  "kst": kfmt(base_row_ts, z), "kst_full": kfmt(base_row_ts, z, "%m/%d %H:%M"),
                  "mode": base_mode, "name": base_name, "short": base_short, "note": base_note},
+        "settle": (dict(cur_settle, base_pct=bpct(cur_settle["price"])) if cur_settle else None),
+        "prev_tail": prev_tail,
+        "tail_count": len(tail),
         "open": {"price": round(open_price, 2), "ts": int(first_ts.timestamp()), "kst": kfmt(first_ts, z),
                  "base_pct": bpct(open_price)},
         "refs": refs, "segments": segments,

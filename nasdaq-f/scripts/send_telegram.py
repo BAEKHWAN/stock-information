@@ -47,10 +47,14 @@ def caption(rep: dict) -> str:
     for r in rep["refs"]:
         icon = "🔴" if r["diff"] > 0 else "🔵" if r["diff"] < 0 else "⚪"
         lines.append(f"{icon} {r['time']} {e(r['short'])} · {e(rep['base']['name'])} 대비 <b>{sgn(r['pct'])}%</b> ({sgn(r['diff'])}pt)")
+    st = rep.get("settle")
+    if st:
+        icon = "🔴" if st["to_last_diff"] > 0 else "🔵" if st["to_last_diff"] < 0 else "⚪"
+        lines.append(f"{icon} 클로즈({st['kst']}) → 마감({rep['last']['kst']}) <b>{sgn(st['to_last_pct'])}%</b> ({sgn(st['to_last_diff'])}pt)")
     lines.append(f"• 마감가 {rep['last']['price']:,.2f} (한국 {rep['last']['kst']})")
     if "base" in rep:
         b = rep["base"]
-        lines.append(f"• % = {e(b['name'])}({b['kst_full']}) 대비 · 종가({rep['last']['kst']}) {sgn(rep['last']['base_pct'])}%")
+        lines.append(f"• % = {e(b['name'])}({b['kst_full']}) 대비 · 마감({rep['last']['kst']}) {sgn(rep['last']['base_pct'])}%")
     for n in rep.get("notices", []):
         lines.append(f"※ {e(n)}")
     lines += ["", f"🔗 {e(rep['site_url'])}", f"— {e(rep['site_name'])}"]

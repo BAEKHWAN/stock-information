@@ -89,7 +89,8 @@ def main() -> int:
             notices.insert(0, f"가장 최근에 끝난 거래일인 {nqf.kdate(us_date)} 기록이에요.")
 
     print(f"[2/4] 1분봉 {len(bars)}개 받음 · 마지막 봉 한국시간 {nqf.kfmt(bars.index[-1].to_pydatetime(), z, '%m/%d %H:%M')}")
-    rep = nqf.build_report(us_date, all_bars, s, z, now, notices)
+    daily = nqf.fetch_daily_close(s["ticker"], us_date - timedelta(days=10), us_date)
+    rep = nqf.build_report(us_date, all_bars, s, z, now, notices, daily=daily)
 
     data_dir = ROOT / "data"
     (data_dir / "archive").mkdir(parents=True, exist_ok=True)
@@ -119,6 +120,12 @@ def main() -> int:
     for r in rep["refs"]:
         print(f"  {r['label']} {r['time']} 값 {r['price']:,.2f} vs {rep['base']['name']}({rep['base']['kst_full']}) {rep['base']['price']:,.2f} "
               f"= {r['diff']:+,.2f}pt ({r['pct']:+.2f}%) [{r['used']}]")
+    if rep.get("settle"):
+        st = rep["settle"]
+        print(f"  클로즈 {st['kst']} {st['price']:,.2f} ({st['source']}) → 마감 {rep['last']['price']:,.2f} = {st['to_last_pct']:+.2f}%")
+    if rep.get("prev_tail"):
+        pt = rep["prev_tail"]
+        print(f"  전일 클로즈 {pt['settle']:,.2f} → 전일 마감 {pt['last']:,.2f} = {pt['pct']:+.2f}%")
     for n in rep["notices"]:
         print("  ※", n)
     return 0

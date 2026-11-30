@@ -47,9 +47,15 @@ def render(rep: dict, out: Path) -> None:
     ax.set_facecolor("white")
 
     w = timedelta(minutes=1).total_seconds() / 86400 * 0.72
+    # 전날 클로즈 뒤 봉(tail)이 주말 등으로 멀리 떨어져 있으면 세션 시작 1시간 전 자리로 당겨 그림
+    start_ts = rep["range"]["start_ts"]
+    tail_ts = [r[0] for r in rep["bars"] if r[0] < start_ts]
+    shift = 0
+    if tail_ts and start_ts - tail_ts[-1] > 3 * 3600:
+        shift = (start_ts - 3600 - 60) - tail_ts[-1]
     xs, opens, highs, lows, closes = [], [], [], [], []
     for t, o, h, l, c in rep["bars"]:
-        xs.append(mdates.date2num(_dt(t)))
+        xs.append(mdates.date2num(_dt(t + (shift if t < start_ts else 0))))
         opens.append(P(o)); highs.append(P(h)); lows.append(P(l)); closes.append(P(c))
     colors = [up if c >= o else down for o, c in zip(opens, closes)]
     ax.vlines(xs, lows, highs, colors=colors, linewidth=0.5)
@@ -72,7 +78,10 @@ def render(rep: dict, out: Path) -> None:
     marks = [(0.0, f"{base['short']} 0%", base_red, "base"),
              (hi["base_pct"], f"고가 {_pct(hi['base_pct'])}", up, "hl"),
              (lo["base_pct"], f"저가 {_pct(lo['base_pct'])}", down, "hl"),
-             (last["base_pct"], f"종가 {_pct(last['base_pct'])}", ink, "last")]
+             (last["base_pct"], f"마감({last['kst']}) {_pct(last['base_pct'])}", ink, "last")]
+    st = rep.get("settle")
+    if st:
+        marks.append((st["base_pct"], f"클로즈 {_pct(st['base_pct'])}", "#7c3aed", "hl"))
     if base.get("mode") != "session" and "open" in rep:
         marks.append((rep["open"]["base_pct"], f"시가 {_pct(rep['open']['base_pct'])}", "#b45309", "hl"))
     # 15:30·20:00 가로 기준선 (오른쪽 라벨 없음)
@@ -98,10 +107,16 @@ def render(rep: dict, out: Path) -> None:
 
     ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M", tz=KST))
     ax.xaxis.set_major_locator(mdates.HourLocator(byhour=range(0, 24, 2), tz=KST))
-    # 전일 종가 지점(0%)을 맨 왼쪽에 찍기. 주말을 건너뛴 경우엔 세션 시작 1시간 전 자리에 그림
-    x_left = _dt(rep["range"]["start_ts"])
+    # 이번 클로즈(정산 시각) 세로선
+    if st:
+        sx = _dt(st["ts"])
+        ax.axvline(sx, color="#7c3aed", linewidth=1.1, linestyle=(0, (4, 3)))
+        ax.text(sx, ymax + pad * (2.1 - len(rep["refs"]) * 0.75), f"{st['kst']} 클로즈 {_pct(st['base_pct'])} ",
+                fontsize=8.5, color="#7c3aed", fontweight="bold", va="top", ha="right")
+    # 맨 왼쪽 = 전일 클로즈 지점(0%)
+    x_left = mdates.num2date(xs[0], tz=KST) if xs else _dt(start_ts)
     if base.get("mode") == "prev_close":
-        bx = _dt(base["ts"]) if base["ts"] >= rep["range"]["start_ts"] - 3 * 3600 else x_left - timedelta(hours=1)
+        bx = _dt(base["ts"] + shift) if tail_ts else x_left - timedelta(minutes=30)
         ax.plot([bx], [0], marker="o", markersize=4, color=base_red, zorder=5)
         x_left = min(x_left, bx)
     ax.set_xlim(x_left - timedelta(minutes=10), _dt(rep["range"]["close_ts"]) + timedelta(minutes=10))
