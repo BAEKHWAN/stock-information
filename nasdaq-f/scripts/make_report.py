@@ -24,7 +24,7 @@ MIN_BARS = 30  # 이보다 적으면 그날은 거래가 없었다(휴장)고 �
 
 
 def fetch_for(us_date: date, s: dict, z: nqf.Zones, now_utc: datetime):
-    start = nqf.at(us_date, s["chart_start_kst"], z.kr)
+    start = nqf.chart_start_utc(us_date, s, z)
     close = nqf.session_close_utc(us_date, s, z)
     # 기준 시각 봉이 비었을 때 앞 봉을 찾을 수 있도록 며칠 앞부터 받는다 (1분봉은 최근 7일까지만)
     look_from = max(start - timedelta(days=4), now_utc - timedelta(days=7) + timedelta(hours=1))

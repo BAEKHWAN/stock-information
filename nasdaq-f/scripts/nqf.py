@@ -58,6 +58,27 @@ def at(d: date, hhmm: str, tz: ZoneInfo) -> datetime:
     return datetime.combine(d, hm(hhmm), tzinfo=tz).astimezone(UTC)
 
 
+def session_open_utc(us_date: date, s: dict, z: Zones) -> datetime:
+    """선물 거래 세션 시작 = 전날(미국 동부) 18:00. 월요일 세션은 일요일 18:00에 시작."""
+    return at(us_date - timedelta(days=1), s.get("futures_open_et", "18:00"), z.us)
+
+
+def kst_point(us_date: date, value: str, s: dict, z: Zones) -> datetime:
+    """설정값 'session' 이면 세션 시작, 'HH:MM' 이면 그 날짜 한국시간."""
+    if value == "session":
+        return session_open_utc(us_date, s, z)
+    return at(us_date, value, z.kr)
+
+
+def chart_start_utc(us_date: date, s: dict, z: Zones) -> datetime:
+    return kst_point(us_date, s.get("chart_start_kst", "session"), s, z)
+
+
+def base_label(us_date: date, s: dict, z: Zones) -> str:
+    """0% 기준 시각을 한국시간 'HH:MM' 으로."""
+    return kst_point(us_date, s.get("chart_base_kst", s.get("chart_start_kst", "session")), s, z)         .astimezone(z.kr).strftime("%H:%M")
+
+
 def session_close_utc(us_date: date, s: dict, z: Zones) -> datetime:
     return at(us_date, s["futures_close_et"], z.us)
 
@@ -130,7 +151,7 @@ def kdate(d: date) -> str:
 
 def window(bars: pd.DataFrame, us_date: date, s: dict, z: Zones) -> pd.DataFrame:
     """차트에 그릴 구간: 한국시간 chart_start ~ 선물 마감."""
-    start_utc = at(us_date, s["chart_start_kst"], z.kr)
+    start_utc = chart_start_utc(us_date, s, z)
     close_utc = session_close_utc(us_date, s, z)
     return bars[(bars.index >= start_utc) & (bars.index < close_utc)]
 
@@ -141,7 +162,7 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
     all_bars 에는 기준 시각 봉이 비었을 때를 대비해 앞 거래일 봉까지 들어 있다."""
     notices = list(notices or [])
     close_utc = session_close_utc(us_date, s, z)
-    start_utc = at(us_date, s["chart_start_kst"], z.kr)
+    start_utc = chart_start_utc(us_date, s, z)
     bars = window(all_bars, us_date, s, z)
 
     last_ts = bars.index[-1].to_pydatetime()
@@ -191,7 +212,7 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
                          "pct": round((b - a) / a * 100 if a else 0, 2)})
 
     # 차트 0% 기준: chart_base_kst 시각(없으면 그 뒤 첫 봉)의 시가
-    base_target = at(us_date, s.get("chart_base_kst", s["chart_start_kst"]), z.kr)
+    base_target = kst_point(us_date, s.get("chart_base_kst", s.get("chart_start_kst", "session")), s, z)
     after = bars[bars.index >= base_target]
     base_row_ts = (after.index[0] if not after.empty else bars.index[0]).to_pydatetime()
     base_price = float(bars.loc[bars.index == base_row_ts, "open"].iloc[0])
@@ -221,7 +242,7 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         notices.append(f"이날({us_date.month}/{us_date.day})은 미국 단축 거래일(조기 마감)이라 선물 마지막 봉이 "
                        f"한국시간 {kfmt(last_ts, z)}(미국 동부 {last_ts.astimezone(z.us):%H:%M})이에요. 이 봉 종가를 마감가로 썼어요.")
 
-    base_hhmm = s.get("chart_base_kst", s["chart_start_kst"])
+    base_hhmm = base_label(us_date, s, z)
     up_n = sum(1 for r in refs if r["diff"] > 0)
     dn_n = sum(1 for r in refs if r["diff"] < 0)
     if up_n == len(refs):
@@ -268,7 +289,7 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
         "low": {"price": round(float(bars["low"].min()), 2), "kst": kfmt(lo_ts, z),
                 "ts": int(lo_ts.timestamp()), "base_pct": bpct(float(bars["low"].min()))},
         "base": {"price": round(base_price, 2), "ts": int(base_row_ts.timestamp()),
-                 "kst": kfmt(base_row_ts, z), "time": s.get("chart_base_kst", s["chart_start_kst"])},
+                 "kst": kfmt(base_row_ts, z), "time": base_label(us_date, s, z)},
         "refs": refs, "segments": segments,
         "mood": mood, "mood_word": mood_word, "conclusion": conclusion,
         "notices": notices,

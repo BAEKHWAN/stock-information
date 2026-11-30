@@ -49,7 +49,7 @@
   .lg-up,.lg-dn{width:8px;height:12px;border-radius:2px}
   .lg-up{background:var(--up)} .lg-dn{background:var(--down)}
   .lg-base{width:16px;border-top:2px solid #e0313b}
-  .plabel{position:absolute;right:calc(var(--ps,60px) + 2px);transform:translateY(-50%);font-size:11.5px;font-weight:700;
+  .plabel{position:absolute;right:2px;transform:translateY(-50%);font-size:11.5px;font-weight:700;
     line-height:16px;padding:0 6px;border-radius:5px;white-space:nowrap;background:rgba(255,255,255,.94);color:var(--c);
     box-shadow:0 0 0 1px var(--c) inset}
   .plabel.base{background:#e0313b;color:#fff;box-shadow:none}
@@ -198,10 +198,12 @@ const D = /*__DATA__*/null;
     layout: { background: { color: '#ffffff' }, textColor: '#636b7c', fontSize: 12,
               fontFamily: getComputedStyle(document.body).fontFamily },
     grid: { vertLines: { color: '#f0f2f6' }, horzLines: { color: '#f0f2f6' } },
-    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.14, bottom: 0.08 } },
+    rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.14, bottom: 0.08 },
+                       minimumWidth: el.clientWidth < 480 ? 82 : 104 },
     timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4, minBarSpacing: 0.1 },
     crosshair: { mode: 0 },
-    localization: { locale: 'ko-KR', priceFormatter: pctTxt },
+    // 오른쪽 축 눈금 숫자는 모두 숨김 (0%는 '시가 0%' 라벨로 보여 줌). 마우스 값은 %로 표시.
+    localization: { locale: 'ko-KR', priceFormatter: pctTxt, tickmarksPriceFormatter: ps => ps.map(() => '') },
   });
   const series = chart.addSeries(LC.CandlestickSeries, {
     upColor: D.colors.up, downColor: D.colors.down, borderVisible: false,
@@ -214,12 +216,14 @@ const D = /*__DATA__*/null;
 
   // 가로선 + 오른쪽 라벨 (라벨은 겹치지 않게 따로 그림)
   const marks = [
-    { v: 0, name: `시가 ${D.base.time}`, color: '#e0313b', solid: true, kind: 'base' },
-    { v: D.high.base_pct, name: `고가 ${D.high.kst}`, color: D.colors.up, kind: 'hl' },
-    { v: D.low.base_pct, name: `저가 ${D.low.kst}`, color: D.colors.down, kind: 'hl' },
-    { v: D.last.base_pct, name: `종가 ${D.last.kst}`, color: '#1b2130', kind: 'last' },
-    ...D.refs.map(r => ({ v: r.base_pct, name: `${r.time} ${r.short}`, color: '#1b2130', kind: 'ref' })),
+    { v: 0, name: '시가', color: '#e0313b', kind: 'base' },
+    { v: D.high.base_pct, name: '고가', color: D.colors.up, kind: 'hl' },
+    { v: D.low.base_pct, name: '저가', color: D.colors.down, kind: 'hl' },
+    { v: D.last.base_pct, name: '종가', color: '#1b2130', kind: 'last' },
   ];
+  // 15:30·20:00 가로 기준선 (오른쪽 라벨 없음)
+  D.refs.forEach(r => series.createPriceLine({ price: r.base_pct, color: '#1b2130', lineWidth: 1, lineStyle: 2,
+    axisLabelVisible: false, title: '' }));
   marks.forEach(m => series.createPriceLine({
     price: m.v, color: m.color, axisLabelVisible: false, title: '',
     lineWidth: m.kind === 'base' ? 2 : 1,
@@ -271,8 +275,7 @@ const D = /*__DATA__*/null;
       if (items[i].ly > max) items[i].ly = max;
     }
     items.forEach(m => {
-      const txt = m.kind === 'base' ? (narrow ? '시가 0%' : `시가 0% (${D.base.time})`)
-        : narrow && m.kind !== 'hl' ? `${m.name.split(' ')[0]} ${pctTxt(m.v)}` : `${m.name} ${pctTxt(m.v)}`;
+      const txt = m.kind === 'base' ? '시가 0%' : `${m.name} ${pctTxt(m.v)}`;
       h += `<div class="plabel ${m.kind}" style="top:${m.ly}px;--c:${m.color}">${esc(txt)}</div>`;
     });
     ov.innerHTML = h;

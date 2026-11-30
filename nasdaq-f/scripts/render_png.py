@@ -68,11 +68,13 @@ def render(rep: dict, out: Path) -> None:
 
     # 가로선: 시가 0%(빨강), 고가·저가, 종가, 기준 시각 값
     hi, lo, last = rep["high"], rep["low"], rep["last"]
-    marks = [(0.0, f"시가 0% ({rep['base']['time']})", base_red, "base"),
-             (hi["base_pct"], f"고가 {hi['kst']} {_pct(hi['base_pct'])}", up, "hl"),
-             (lo["base_pct"], f"저가 {lo['kst']} {_pct(lo['base_pct'])}", down, "hl"),
-             (last["base_pct"], f"종가 {last['kst']} {_pct(last['base_pct'])}", ink, "last")]
-    marks += [(r["base_pct"], f"{r['time']} {r['short']} {_pct(r['base_pct'])}", ink, "ref") for r in rep["refs"]]
+    marks = [(0.0, "시가 0%", base_red, "base"),
+             (hi["base_pct"], f"고가 {_pct(hi['base_pct'])}", up, "hl"),
+             (lo["base_pct"], f"저가 {_pct(lo['base_pct'])}", down, "hl"),
+             (last["base_pct"], f"종가 {_pct(last['base_pct'])}", ink, "last")]
+    # 15:30·20:00 가로 기준선 (오른쪽 라벨 없음)
+    for r in rep["refs"]:
+        ax.axhline(r["base_pct"], color=ink, linewidth=0.7, linestyle=(0, (4, 3)), alpha=0.55, zorder=1)
     style = {"base": dict(lw=1.6, ls="-"), "hl": dict(lw=0.8, ls=":"), "last": dict(lw=0.8, ls="-"),
              "ref": dict(lw=0.7, ls=(0, (4, 3)))}
     for v, _, col, kind in marks:
@@ -95,7 +97,7 @@ def render(rep: dict, out: Path) -> None:
     ax.xaxis.set_major_locator(mdates.HourLocator(byhour=range(0, 24, 2), tz=KST))
     ax.set_xlim(_dt(rep["range"]["start_ts"]), _dt(rep["range"]["close_ts"]) + timedelta(minutes=10))
     ax.tick_params(colors=sub, labelsize=8, length=0)
-    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: _pct(v)))
+    ax.yaxis.set_major_formatter(matplotlib.ticker.NullFormatter())  # 축 숫자 숨김 (0%는 '시가 0%' 라벨)
     ax.grid(True, color=grid, linewidth=0.7)
     for sp in ax.spines.values():
         sp.set_visible(False)
@@ -104,7 +106,7 @@ def render(rep: dict, out: Path) -> None:
              fontweight="bold", color=ink, va="top")
     fig.text(0.015, 0.915, f"미국 {rep['us_date_ko']} 거래분 · 한국시간 · % = {rep['base']['time']} 시가 대비",
              fontsize=8.5, color=sub, va="top")
-    fig.subplots_adjust(left=0.07, right=0.775, top=0.86, bottom=0.07)
+    fig.subplots_adjust(left=0.02, right=0.86, top=0.86, bottom=0.07)
 
     # 오른쪽 라벨: 값 높이에 두고, 겹치면 위아래로 밀기 (픽셀 단위)
     fig.canvas.draw()

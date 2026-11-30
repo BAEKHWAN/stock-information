@@ -13,9 +13,10 @@
     { "time": "20:00", "label": "NXT 마감", "short": "NXT 마감" }
   ],
 
-  "chart_start_kst": "15:00",
-  "chart_base_kst": "15:00",
-  "_chart_base_설명": "차트의 0% 기준 = 이 시각(한국시간) 1분봉의 시가. 차트는 모두 이 시가 대비 %로 보여요.",
+  "chart_start_kst": "session",
+  "chart_base_kst": "session",
+  "_chart_설명": "\"session\" = 선물 거래 세션 첫 봉(전날 마감 직후: 겨울 08:00, 여름 07:00 한국시간). \"15:00\"처럼 한국시간을 직접 적을 수도 있어요. chart_start = 차트 시작, chart_base = 0% 기준이 되는 시가.",
+  "futures_open_et": "18:00",
   "futures_close_et": "17:00",
   "us_regular_session_et": ["09:30", "16:00"],
 
