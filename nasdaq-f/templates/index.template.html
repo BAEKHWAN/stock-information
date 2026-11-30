@@ -150,7 +150,6 @@ const D = /*__DATA__*/null;
     <div class="card num">
       <div class="lbl">나스닥100 선물 등락률</div>
       <div class="pct ${cls(C.pct)}">${sgn(C.pct)}%</div>
-      <div class="pt ${cls(C.pct)}">${sgn(C.price - D.base.price)} 포인트</div>
       <div class="sub">${esc(D.base.name)} → ${C.kst} ${C.name}${D.settle ? '(정산가)' : ''}</div>
     </div>`;
   $('nums').innerHTML = dayCard + D.refs.map(r => {
