@@ -348,7 +348,7 @@ def build_report(us_date: date, all_bars: pd.DataFrame, s: dict, z: Zones,
     conclusion = (josa(s["ticker_name"], "은", "는") + f" {base_name}보다 " + ", ".join(parts) + ".")
 
     close_kst_date = last_ts.astimezone(z.kr).date()
-    draw = pd.concat([tail, bars]) if not tail.empty else bars
+    draw = bars  # 차트는 세션 첫 봉(한국 08:00/여름 07:00)부터 (BH 요청). 전날 클로즈 뒤 봉은 표의 숫자로만
     bar_rows = [[int(ts.timestamp()), round(float(o), 2), round(float(h), 2), round(float(l), 2), round(float(c), 2)]
                 for ts, o, h, l, c in zip(draw.index, draw["open"], draw["high"], draw["low"], draw["close"])]
 

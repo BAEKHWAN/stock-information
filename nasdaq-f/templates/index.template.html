@@ -49,12 +49,12 @@
   .lg-band{width:14px;height:10px;background:rgba(120,130,150,.18);border-radius:2px}
   .lg-up,.lg-dn{width:8px;height:12px;border-radius:2px}
   .lg-up{background:var(--up)} .lg-dn{background:var(--down)}
-  .lg-base{width:16px;border-top:2px solid #e0313b}
+  .lg-base{width:16px;border-top:2px solid #1b2130}
   .plabel{position:absolute;right:2px;transform:translateY(-50%);font-size:11.5px;font-weight:700;
     line-height:16px;padding:0 6px;border-radius:5px;white-space:nowrap;background:rgba(255,255,255,.94);color:var(--c);
     box-shadow:0 0 0 1px var(--c) inset}
   .plabel.base{background:#e0313b;color:#fff;box-shadow:none}
-  .plabel.last{background:#1b2130;color:#fff;box-shadow:none}
+  .plabel.last{background:#4b5262;color:#fff;box-shadow:none}
   ul.easy{margin:0;padding-left:20px} ul.easy li{margin:6px 0}
   table.basis{width:100%;border-collapse:collapse;font-size:14px}
   table.basis th,table.basis td{text-align:left;padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -98,7 +98,7 @@
   <p class="basenote" id="basenote"></p>
 
   <section class="card">
-    <h2>어젯밤 1분봉 (한국시간)</h2>
+    <h2>전일 나스닥 100 선물</h2>
     <div class="chartbox"><div id="chart"></div><div id="overlay"></div></div>
     <div class="legend" id="legend"></div>
   </section>
@@ -139,7 +139,7 @@ const D = /*__DATA__*/null;
   document.documentElement.style.setProperty('--up', D.colors.up);
   document.documentElement.style.setProperty('--down', D.colors.down);
 
-  $('meta').textContent = `미국 ${D.us_date_ko} 거래분 · 한국시간 ${D.prev_tail ? D.prev_tail.settle_kst + '(전일 클로즈)' : D.kst_start.slice(11)}부터 ${D.kst_close_ko}까지 · ${D.dst ? '서머타임' : '겨울 시간'}`;
+  $('meta').textContent = `미국 ${D.us_date_ko} 거래분 · 한국시간 ${D.kst_start.slice(11)}부터 ${D.kst_close_ko}까지 · ${D.dst ? '서머타임' : '겨울 시간'}`;
   $('notices').innerHTML = D.notices.map(n => `<div class="notice">${esc(n)}</div>`).join('');
 
   // 카드 ① 그날 선물 등락률(전일 클로즈 → 이번 클로즈), ②③ 그 등락률과 15:30·20:00 등락률의 차이 (BH 요청)
@@ -219,7 +219,7 @@ const D = /*__DATA__*/null;
               fontFamily: getComputedStyle(document.body).fontFamily },
     grid: { vertLines: { color: '#f0f2f6' }, horzLines: { color: '#f0f2f6' } },
     rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.14, bottom: 0.08 },
-                       minimumWidth: el.clientWidth < 480 ? 82 : 104 },
+                       minimumWidth: el.clientWidth < 480 ? 70 : 80 },
     timeScale: { borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4, minBarSpacing: 0.1 },
     crosshair: { mode: 0 },
     // 오른쪽 축 눈금 숫자는 모두 숨김 (0%는 '전일 종가 0%' 라벨로 보여 줌). 마우스 값은 %로 표시.
@@ -232,19 +232,20 @@ const D = /*__DATA__*/null;
     priceFormat: { type: 'custom', formatter: pctTxt, minMove: 0.01 },
   });
   // 전일 종가 기준이면 맨 왼쪽에 그 종가 지점(0%)을 먼저 찍고, 세션 첫 봉부터 이어서 그림
-  const head = D.base.mode === 'prev_close' && !D.tail_count && D.base.ts < D.bars[0][0] ? [[D.base.ts, B, B, B, B]] : [];
+  const head = [];  // 차트는 세션 첫 봉(한국 08:00)부터 (BH 요청)
   const rows = head.concat(D.bars);
   const times = rows.map(b => b[0]);
   series.setData(rows.map(b => ({ time: b[0] + KST_OFF, open: P(b[1]), high: P(b[2]), low: P(b[3]), close: P(b[4]) })));
 
   // 가로선 + 오른쪽 라벨 (라벨은 겹치지 않게 따로 그림)
   const marks = [
-    { v: 0, name: D.base.short, color: '#e0313b', kind: 'base' },
-    ...(D.base.mode !== 'session' ? [{ v: D.open.base_pct, name: '시가', color: '#b45309', kind: 'open' }] : []),
-    { v: D.high.base_pct, name: '고가', color: D.colors.up, kind: 'hl' },
-    { v: D.low.base_pct, name: '저가', color: D.colors.down, kind: 'hl' },
-    { v: D.last.base_pct, name: `마감(${D.last.kst})`, color: '#1b2130', kind: 'last' },
-    ...(D.settle ? [{ v: D.settle.base_pct, name: '클로즈', color: '#7c3aed', kind: 'hl' }] : []),
+    // 0% 기준선(전일 클로즈)은 검은 실선, 오른쪽 라벨 없음. 나머지는 약어 O·H·L·C·E
+    { v: 0, name: D.base.short, color: '#1b2130', kind: 'base' },
+    ...(D.base.mode !== 'session' ? [{ v: D.open.base_pct, name: 'O', color: '#b45309', kind: 'open' }] : []),
+    { v: D.high.base_pct, name: 'H', color: D.colors.up, kind: 'hl' },
+    { v: D.low.base_pct, name: 'L', color: D.colors.down, kind: 'hl' },
+    { v: D.last.base_pct, name: 'E', color: '#4b5262', kind: 'last' },
+    ...(D.settle ? [{ v: D.settle.base_pct, name: 'C', color: '#7c3aed', kind: 'hl' }] : []),
   ];
   // 15:30·20:00 가로 기준선 (오른쪽 라벨 없음)
   D.refs.forEach(r => series.createPriceLine({ price: r.base_pct, color: '#1b2130', lineWidth: 1, lineStyle: 2,
@@ -299,7 +300,7 @@ const D = /*__DATA__*/null;
     }
     // 오른쪽 라벨: 값 위치에 두되, 겹치면 위아래로 밀어 18px 간격 유지
     const GAP = 18;
-    const items = marks.map(m => ({ ...m, y: series.priceToCoordinate(m.v) })).filter(m => m.y != null)
+    const items = marks.filter(m => m.kind !== 'base').map(m => ({ ...m, y: series.priceToCoordinate(m.v) })).filter(m => m.y != null)
       .sort((p, q) => p.y - q.y);
     items.forEach((m, i) => { m.ly = Math.max(m.y, i ? items[i - 1].ly + GAP : GAP / 2); });
     for (let i = items.length - 1; i >= 0; i--) {
@@ -321,6 +322,7 @@ const D = /*__DATA__*/null;
   $('legend').innerHTML = `
     <span><b>% = ${esc(D.base.name)}(${D.base.kst_full}) 대비</b></span>
     <span><i class="lg-base"></i>${esc(D.base.short)} 0%</span>
+    <span>O 시가 · H 고가 · L 저가 · C 클로즈(정산가) · E 마감(${D.last.kst})</span>
     <span><i class="lg-up"></i>상승 봉</span><span><i class="lg-dn"></i>하락 봉</span>
     <span><i class="lg-dash"></i>기준 시각(${D.refs.map(r => r.time).join(' · ')})</span>
     <span><i class="lg-band"></i>나스닥 정규장</span>`;

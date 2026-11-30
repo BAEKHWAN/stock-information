@@ -75,15 +75,16 @@ def render(rep: dict, out: Path) -> None:
     # 가로선: 시가 0%(빨강), 고가·저가, 종가, 기준 시각 값
     hi, lo, last = rep["high"], rep["low"], rep["last"]
     base = rep["base"]
-    marks = [(0.0, f"{base['short']} 0%", base_red, "base"),
-             (hi["base_pct"], f"고가 {_pct(hi['base_pct'])}", up, "hl"),
-             (lo["base_pct"], f"저가 {_pct(lo['base_pct'])}", down, "hl"),
-             (last["base_pct"], f"마감({last['kst']}) {_pct(last['base_pct'])}", ink, "last")]
+    # 0% 기준선(전일 클로즈)은 검은 실선·라벨 없음, 나머지는 약어 O·H·L·C·E
+    marks = [(0.0, "", ink, "base"),
+             (hi["base_pct"], f"H {_pct(hi['base_pct'])}", up, "hl"),
+             (lo["base_pct"], f"L {_pct(lo['base_pct'])}", down, "hl"),
+             (last["base_pct"], f"E {_pct(last['base_pct'])}", "#4b5262", "last")]
     st = rep.get("settle")
     if st:
-        marks.append((st["base_pct"], f"클로즈 {_pct(st['base_pct'])}", "#7c3aed", "hl"))
+        marks.append((st["base_pct"], f"C {_pct(st['base_pct'])}", "#7c3aed", "hl"))
     if base.get("mode") != "session" and "open" in rep:
-        marks.append((rep["open"]["base_pct"], f"시가 {_pct(rep['open']['base_pct'])}", "#b45309", "hl"))
+        marks.append((rep["open"]["base_pct"], f"O {_pct(rep['open']['base_pct'])}", "#b45309", "hl"))
     # 15:30·20:00 가로 기준선 (오른쪽 라벨 없음)
     for r in rep["refs"]:
         ax.axhline(r["base_pct"], color=ink, linewidth=0.7, linestyle=(0, (4, 3)), alpha=0.55, zorder=1)
@@ -115,10 +116,7 @@ def render(rep: dict, out: Path) -> None:
                 fontsize=8.5, color="#7c3aed", fontweight="bold", va="top", ha="right")
     # 맨 왼쪽 = 전일 클로즈 지점(0%)
     x_left = mdates.num2date(xs[0], tz=KST) if xs else _dt(start_ts)
-    if base.get("mode") == "prev_close":
-        bx = _dt(base["ts"] + shift) if tail_ts else x_left - timedelta(minutes=30)
-        ax.plot([bx], [0], marker="o", markersize=4, color=base_red, zorder=5)
-        x_left = min(x_left, bx)
+
     ax.set_xlim(x_left - timedelta(minutes=10), _dt(rep["range"]["close_ts"]) + timedelta(minutes=10))
     ax.tick_params(colors=sub, labelsize=8, length=0)
     ax.yaxis.set_major_formatter(matplotlib.ticker.NullFormatter())  # 축 숫자 숨김 (0%는 기준 라벨)
@@ -126,17 +124,17 @@ def render(rep: dict, out: Path) -> None:
     for sp in ax.spines.values():
         sp.set_visible(False)
 
-    fig.text(0.015, 0.965, f"{rep['site_name']} · {rep['ticker_name']} 1분봉", fontsize=12.5,
+    fig.text(0.015, 0.965, f"{rep['site_name']} · 전일 나스닥 100 선물", fontsize=12.5,
              fontweight="bold", color=ink, va="top")
     fig.text(0.015, 0.915, f"미국 {rep['us_date_ko']} 거래분 · 한국시간 · % = {base['name']}({base['kst_full']}) 대비",
              fontsize=8.5, color=sub, va="top")
-    fig.subplots_adjust(left=0.02, right=0.86, top=0.86, bottom=0.07)
+    fig.subplots_adjust(left=0.02, right=0.89, top=0.86, bottom=0.11)
 
     # 오른쪽 라벨: 값 높이에 두고, 겹치면 위아래로 밀기 (픽셀 단위)
     fig.canvas.draw()
     gap = 9.5 / 72 * fig.dpi * 1.45
     y0, y1 = ax.get_window_extent().y0, ax.get_window_extent().y1
-    items = sorted(([ax.transData.transform((0, v))[1], txt, col, kind] for v, txt, col, kind in marks),
+    items = sorted(([ax.transData.transform((0, v))[1], txt, col, kind] for v, txt, col, kind in marks if kind != "base"),
                    key=lambda m: m[0])
     for i in range(len(items)):
         items[i][0] = max(items[i][0], y0 + gap / 2, items[i - 1][0] + gap if i else -1e9)
@@ -144,6 +142,8 @@ def render(rep: dict, out: Path) -> None:
         cap = y1 - gap / 2 if i == len(items) - 1 else items[i + 1][0] - gap
         items[i][0] = min(items[i][0], cap)
     x_fig = ax.get_window_extent().x1 + 6
+    fig.text(0.015, 0.025, f"O 시가 · H 고가 · L 저가 · C 클로즈(정산가) · E 마감({last['kst']}) · 검은 실선 = 전일 클로즈 0%",
+             fontsize=7.5, color=sub, va="bottom")
     for y, txt, col, kind in items:
         fx, fy = fig.transFigure.inverted().transform((x_fig, y))
         solid = kind in ("base", "last")
